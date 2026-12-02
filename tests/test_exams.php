@@ -191,6 +191,18 @@ assert(in_array('✓ ' . exam_clock('12:10'), array_merge(...$flat), true) && st
 assert(exam_import($flat, $faculty, 'admin@x.in', true, 'eng')[1] === 3, 'a downloaded chart uploads back as updates');
 exam_clear_sample();
 
+// A sitting with many papers: the chart's names go on a session of their own,
+// never all on whichever paper happens to come first.
+$papers = [EXAM_COLUMNS];
+foreach (['Maths', 'Physics', 'Chemistry'] as $p) $papers[] = ['2026-12-08', '12:30', '13:30', '', 'School of Engineering', 'B.Tech First Year', $p, '', '0', ''];
+exam_import($papers, $faculty, 'admin@x.in', true);
+exam_import($chart, $faculty, 'admin@x.in', true, 'eng');
+$sitting = array_filter(exam_data()['exams'], fn($x) => $x['date'] === '2026-12-08');
+assert(count($sitting) === 4, 'three papers and the chart session');
+foreach ($sitting as $id => $x) assert(count(exam_duties_of(exam_data(), $id)) === ($x['subject'] === 'Unit Test' ? 2 : 0), "{$x['subject']} duties");
+assert(exam_import($chart, $faculty, 'admin@x.in', true, 'eng')[0] === 0, 'and the same chart again finds that session');
+exam_clear_sample();
+
 // --- Past exams are kept as they were ----------------------------------------------------------
 assert(exam_is_past(['date' => '2026-11-17']) && !exam_is_past(['date' => '2026-11-18']), "the exam's own day is still open");
 $old = [EXAM_COLUMNS, ['2026-10-29', '15:00', '16:00', '', 'School of Engineering', 'B.Tech First Year', 'Old paper', '', '1', '']];

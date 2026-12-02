@@ -561,9 +561,15 @@ function exam_chart_import(array $chart, string $school, array $faculty, string 
     foreach ($chart['sessions'] as $s) {
         $when = date('j M', strtotime($s['date'])) . ' ' . exam_clock($s['start']);
         if ($s['date'] < exam_today()) { $problems[] = "$when: that day is over, and past exams cannot be changed."; continue; }
-        $x = null;
-        foreach ($data['exams'] as $old) {
-            if ($old['school'] === $school && $old['date'] === $s['date'] && $old['start'] === $s['start'] && $old['end'] === $s['end']) { $x = $old; break; }
+        // A slot holding one paper takes the names. A slot holding many (an end
+        // term puts dozens of papers in one sitting) gets the chart's own
+        // session exam, or the paper already carrying duties when it comes back
+        // up: the chart never says who sits in which room.
+        $slot = array_values(array_filter($data['exams'], fn($old) => $old['school'] === $school && $old['date'] === $s['date']
+            && $old['start'] === $s['start'] && $old['end'] === $s['end']));
+        $x = count($slot) === 1 ? $slot[0] : null;
+        foreach (count($slot) > 1 ? $slot : [] as $old) {
+            if (exam_duties_of($data, $old['id'])) { $x = $old; break; }
         }
         if ($x) {
             $x['need'] = max((int) $x['need'], min(40, count($s['names'])));
