@@ -224,4 +224,16 @@ assert($x0['need'] === 0 && $x0['report'] === '14:00', 'a written 0 is no invigi
 [$x1] = exam_make(['date' => '2026-12-04', 'start' => '14:30', 'end' => '16:30', 'school' => 'eng', 'class' => 'c', 'subject' => 's', 'need' => '']);
 assert($x1['need'] === EXAM_DEFAULT_NEED, 'an empty one is the default');
 
+// --- Exam cell access ------------------------------------------------------------
+assert(!exam_can_edit(['email' => 'cell@adypu.edu.in']), 'nobody is on the list to begin with');
+assert(exam_can_edit(['email' => 'boss@adypu.edu.in', 'admin' => true]), 'an admin always is');
+$bad = exam_set_staff("Cell@ADYPU.edu.in, two@adypu.edu.in\nnot-an-email\n\ncell@adypu.edu.in");
+assert($bad === ['not-an-email'], 'what is not an email is named back');
+assert(exam_staff() === ['cell@adypu.edu.in', 'two@adypu.edu.in'], 'lowercased, once each: ' . json_encode(exam_staff()));
+assert(exam_can_edit(['email' => 'CELL@adypu.edu.in']) && exam_can_mark(['email' => 'two@adypu.edu.in']), 'listed emails get the tab, case-blind');
+assert(!exam_can_edit(['email' => 'other@adypu.edu.in']));
+assert(count(exam_data()['exams']) > 0, 'saving the list keeps the schedule');
+exam_set_staff('');
+assert(!exam_can_edit(['email' => 'cell@adypu.edu.in']), 'an emptied list takes access away');
+
 echo "OK\n";

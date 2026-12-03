@@ -2650,6 +2650,7 @@ a.exm-chip:hover { text-decoration: underline; }
 .exm-locked { display: inline-flex; align-items: center; gap: 6px; margin: 6px 0 0; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--surface); color: var(--ink-muted); }
 .exm-locked svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; }
 .exm-when.is-past { font-weight: 600; }
+.exm-staff { display: block; width: 100%; max-width: 480px; margin: 8px 0 10px; font: inherit; padding: 8px; }
 .exm-sign-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; margin: 8px 0 12px; max-width: 640px; }
 .exm-sign-grid label, .exm-upload-row label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
 .exm-upload-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 20px; margin: 8px 0; }

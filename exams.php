@@ -1,7 +1,7 @@
 <?php
 // The Exams tab: the exam schedule, who is on invigilation duty at each paper,
 // and whether they reported by the reporting time (includes/exams.php).
-// Anyone may look; only an admin changes anything for now (exam_can_edit(),
+// Anyone may look; an admin or the exam cell list changes things (exam_can_edit(),
 // with exam_can_mark() the hook for a future exam cell coordinator). Views:
 //   By exam         the schedule by date, with who is allocated (the default)
 //   Faculty duties  every faculty member and the duties they hold
@@ -19,6 +19,7 @@ auth_boot();
 traffic_hit('exams');
 $me = auth_user() ?? [];
 $canEdit = $me && exam_can_edit($me);
+$isAdmin = !empty($me['admin']);
 $canMark = $me && exam_can_mark($me);
 
 $t = timetable_read();
@@ -115,6 +116,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 break;
             case 'clear_sample':
                 exam_clear_sample();
+                break;
+            case 'staff':
+                if (!$isAdmin) { $error = 'Only an admin can change who runs exams.'; break; }
+                $bad = exam_set_staff((string) ($_POST['staff'] ?? ''));
+                if ($bad) $error = 'Not an email, so left out: ' . implode(', ', $bad) . '. The rest were saved.';
                 break;
             case 'sign':
                 $sk = (string) ($_POST['sign_school'] ?? '');
@@ -653,6 +659,16 @@ $filterForm = function (string $viewKey, array $with) use ($e, $school, $from, $
       <button class="btn-quiet" type="submit">Upload</button>
     </form>
   </details>
+  <?php if ($isAdmin): $staff = exam_staff(); ?>
+  <details class="card exm-admin no-print">
+    <summary><strong>Exam cell access</strong> <span class="field-help"><?= count($staff) ?> account<?= count($staff) === 1 ? '' : 's' ?></span></summary>
+    <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="staff">
+      <p class="field-help">These people can do everything on the Exams tab (upload, allocate, mark attendance) and nothing else an admin can. One email per line. They sign in with their own account; an email with no account yet works as soon as they make one.</p>
+      <textarea name="staff" rows="4" class="exm-staff" placeholder="name@adypu.edu.in"><?= $e(implode("\n", $staff)) ?></textarea>
+      <button class="btn-quiet" type="submit">Save access</button>
+    </form>
+  </details>
+  <?php endif; ?>
   <div class="exm-bar no-print">
     <form method="post"><?= csrf_field() ?><button class="btn-quiet" name="action" value="auto" type="submit" title="Fill every short exam in the list below from free faculty">Auto-allocate all short exams</button></form>
     <?php if (!$data['exams']): ?><form method="post"><?= csrf_field() ?><button class="btn-quiet" name="action" value="sample" type="submit">Load sample week</button></form><?php endif; ?>

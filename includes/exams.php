@@ -5,7 +5,7 @@
 //   duties  id => exam, person (timetable id, '' when the name matched no one),
 //                 name, email, role, status, arrived, remark, by, at
 //   mail    id => to, name, subject, body, queued, sent
-// Times are 'HH:MM', 24-hour. Only an admin changes anything (exam_can_edit()).
+// Times are 'HH:MM', 24-hour. An admin or the exam cell (exam_can_edit()) changes things.
 //
 // No mail leaves this host (mail() is off, outbound HTTP is blocked), so a late
 // email is queued here and handed to the Apps Script in the reply to its next
@@ -29,10 +29,10 @@ const EXAM_COLUMNS = ['Date', 'Start', 'End', 'Reporting', 'School', 'Class', 'S
 
 // --- Who may do what ---------------------------------------------------------
 
-// Admin only for now. The exam cell coordinator, when there is one, gets
-// exam_can_mark() (attendance and remarks) without exam_can_edit().
+// An admin, or an account on the exam cell's list (exam_staff()): the Exams
+// tab in full, and nothing else of an admin's. Only an admin edits the list.
 function exam_can_edit(array $u): bool {
-    return !empty($u['admin']);
+    return !empty($u['admin']) || in_array(strtolower((string) ($u['email'] ?? '')), exam_staff(), true);
 }
 
 function exam_can_mark(array $u): bool {
@@ -43,7 +43,27 @@ function exam_can_mark(array $u): bool {
 
 function exam_data(): array {
     $d = store_read('exams');
-    return ['exams' => $d['exams'] ?? [], 'duties' => $d['duties'] ?? [], 'mail' => $d['mail'] ?? [], 'sign' => $d['sign'] ?? []];
+    return ['exams' => $d['exams'] ?? [], 'duties' => $d['duties'] ?? [], 'mail' => $d['mail'] ?? [], 'sign' => $d['sign'] ?? [], 'staff' => $d['staff'] ?? []];
+}
+
+// Emails given the Exams tab without being admins. An email with no account
+// yet takes effect the moment that account is made.
+function exam_staff(): array {
+    return array_values(exam_data()['staff']);
+}
+
+// The list from a box of emails, one per line or comma separated. Returns
+// whatever was not an email, so the page can say so.
+function exam_set_staff(string $text): array {
+    $ok = $bad = [];
+    foreach (preg_split('/[\s,;]+/', strtolower($text), -1, PREG_SPLIT_NO_EMPTY) as $m) {
+        if (filter_var($m, FILTER_VALIDATE_EMAIL)) $ok[$m] = $m; else $bad[] = $m;
+    }
+    exam_save(function (array $d) use ($ok) {
+        $d['staff'] = array_values($ok);
+        return $d;
+    });
+    return $bad;
 }
 
 // Today, as the lock sees it. A test pins it with EXAM_TODAY.
