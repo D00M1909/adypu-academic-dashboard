@@ -391,6 +391,14 @@ $filterForm = function (string $viewKey, array $with) use ($e, $school, $from, $
   $need = (int) $exam['need'];
   $gap = exam_short($data, $eid);
   $cands = $canEdit ? exam_candidates($t ?: [], $faculty, $data, $exam) : [];
+  // The day's other sittings, each by the paper carrying its duties (the
+  // first paper when none does), so the afternoon is one tap from the morning.
+  $others = [];
+  foreach (exam_list($data, $exam['school'], $exam['date'], $exam['date']) as $oid => $o) {
+      $k = $o['start'] . '-' . $o['end'];
+      if ($k === $exam['start'] . '-' . $exam['end']) continue;
+      if (!isset($others[$k]) || (!exam_duties_of($data, $others[$k]['id']) && exam_duties_of($data, $oid))) $others[$k] = $o;
+  }
 ?>
   <p class="evr-back no-print"><a href="exams.php?<?= $e($keep()) ?>"><svg aria-hidden="true"><use href="#icon-back"/></svg>All exams</a></p>
   <section class="card aud-course">
@@ -400,6 +408,7 @@ $filterForm = function (string $viewKey, array $with) use ($e, $school, $from, $
         <p class="aud-meta"><?= $e($exam['class']) ?> &middot; <?= $e($schoolName($exam['school'])) ?></p>
         <p class="aud-meta"><?= $e($day($exam['date'])) ?> &middot; <?= $e($span($exam)) ?> &middot; report by <strong><?= $e(exam_clock($exam['report'])) ?></strong><?= $exam['room'] !== '' ? ' &middot; Room ' . $e($exam['room']) : '' ?></p>
         <?php if (!empty($exam['sample'])): ?><p class="aud-meta">Sample data</p><?php endif; ?>
+        <?php if ($others): ?><p class="exm-sitting-jump no-print">Other sittings this day: <?php foreach ($others as $o): ?><a href="exams.php?<?= $e(http_build_query(['e' => $o['id']])) ?>"><?= $e($span($o)) ?><?= exam_duties_of($data, $o['id']) ? ' &middot; ' . count(exam_duties_of($data, $o['id'])) . ' on duty' : '' ?></a><?php endforeach; ?></p><?php endif; ?>
         <?php if ($locked): ?><p class="exm-locked"><svg aria-hidden="true"><use href="#icon-lock"/></svg>This exam is over. It is kept as it was and cannot be changed.</p><?php endif; ?>
       </div>
       <?php if ($canEdit): ?>
@@ -654,22 +663,46 @@ $filterForm = function (string $viewKey, array $with) use ($e, $school, $from, $
   <?php if (!$list): ?>
     <p class="card"><?= $data['exams'] ? ($when === '' ? 'No upcoming exams match these filters. Pick Past exams to see the ones already held.' : 'No exams match these filters.') : 'No exams are on the schedule yet.' . ($canEdit ? ' Add one, upload a schedule, or load the sample week.' : '') ?></p>
   <?php endif; ?>
-  <?php foreach ($byDate as $date => $items): ?>
-  <section class="card exm-day">
-    <h2 class="exm-date-head"><?= $e($day($date)) ?> <span class="count-pill"><?= count($items) ?></span></h2>
-    <ul class="aud-list">
-      <?php foreach ($items as $id => $x):
-        $c = exam_counts(array_map(fn($did) => ['duty' => $data['duties'][$did], 'exam' => $x], array_keys(exam_duties_of($data, $id))));
-        $gap = exam_short($data, $id); $have = $c['duties']; ?>
-      <li class="<?= $c['absent'] ? 'exm-row-absent' : ($c['late'] ? 'exm-row-late' : '') ?>"><a href="exams.php?<?= $e(http_build_query(array_filter(['e' => $id, 'st' => $st]))) ?>">
+  <?php
+  // One exam row of the list. $mark labels the paper attendance is marked on.
+  $row = function (string $id, array $x, bool $mark) use ($e, $data, $st, $span, $short, $canMark): void {
+      $c = exam_counts(array_map(fn($did) => ['duty' => $data['duties'][$did], 'exam' => $x], array_keys(exam_duties_of($data, $id))));
+      $gap = exam_short($data, $id); $have = $c['duties']; ?>
+      <li class="<?= $c['absent'] ? 'exm-row-absent' : ($c['late'] ? 'exm-row-late' : '') ?><?= $mark ? ' exm-row-duty' : '' ?>"><a href="exams.php?<?= $e(http_build_query(array_filter(['e' => $id, 'st' => $st]))) ?>">
         <span><strong><?= $e($x['subject']) ?></strong><small><?= $e($span($x)) ?> (report <?= $e(exam_clock($x['report'])) ?>) &middot; <?= $e($x['class']) ?> &middot; <?= $e($short($x['school'])) ?><?= $x['room'] !== '' ? ' &middot; Room ' . $e($x['room']) : '' ?></small></span>
         <span class="aud-list-end">
           <?php foreach (['ontime' => 'on time', 'late' => 'late', 'absent' => 'absent'] as $k => $l) if ($c[$k]): ?><span class="status exm-st-<?= $k ?>"><?= $c[$k] ?> <?= $l ?></span><?php endif; ?>
           <?php if (!(int) $x['need'] && !$have): ?><span class="status exm-st-allocated">No invigilators set</span><?php else: ?><span class="status <?= $gap ? 'exm-short' : 'exm-st-ontime' ?>"><?= $have ?>/<?= (int) $x['need'] ?> invigilators</span><?php endif; ?>
+          <?php if ($mark && $have): ?><span class="exm-mark-go"><?= $canMark ? 'Mark attendance' : 'Attendance' ?></span><?php endif; ?>
         </span>
       </a></li>
-      <?php endforeach; ?>
+  <?php };
+  foreach ($byDate as $date => $items):
+    // A day in sittings (same start and end), so an afternoon is never buried
+    // under the morning's papers. Within one, the papers carrying duties come
+    // first, and the rest fold away once a sitting holds many.
+    $sittings = [];
+    foreach ($items as $id => $x) $sittings[$x['start'] . '-' . $x['end']][$id] = $x;
+  ?>
+  <section class="card exm-day">
+    <h2 class="exm-date-head"><?= $e($day($date)) ?> <span class="count-pill"><?= count($items) ?></span></h2>
+    <?php if (count($sittings) > 1): ?><p class="exm-sitting-jump no-print"><?php foreach ($sittings as $k => $xs): $x0 = reset($xs); ?><a href="#sit-<?= $e($date . '-' . str_replace(':', '', $k)) ?>"><?= $e($span($x0)) ?></a><?php endforeach; ?></p><?php endif; ?>
+    <?php foreach ($sittings as $k => $xs):
+      $x0 = reset($xs);
+      $with = array_filter($xs, fn($x) => exam_duties_of($data, $x['id']) || (int) $x['need']);
+      $without = array_diff_key($xs, $with);
+      $fold = count($sittings) > 1 || count($xs) > 6; ?>
+    <?php if (count($sittings) > 1): ?><h3 class="exm-sitting-head" id="sit-<?= $e($date . '-' . str_replace(':', '', $k)) ?>"><?= $e($span($x0)) ?> <span class="count-pill"><?= count($xs) ?> paper<?= count($xs) === 1 ? '' : 's' ?></span></h3><?php endif; ?>
+    <ul class="aud-list">
+      <?php foreach ($with as $id => $x) $row($id, $x, true); ?>
+      <?php if (!$fold || !$with) foreach ($without as $id => $x) $row($id, $x, false); ?>
     </ul>
+    <?php if ($fold && $with && $without): ?>
+    <details class="exm-papers"><summary><?= count($without) ?> more paper<?= count($without) === 1 ? '' : 's' ?> in this sitting with no invigilators of their own</summary>
+      <ul class="aud-list"><?php foreach ($without as $id => $x) $row($id, $x, false); ?></ul>
+    </details>
+    <?php endif; ?>
+    <?php endforeach; ?>
   </section>
   <?php endforeach; ?>
 <?php endif; ?>

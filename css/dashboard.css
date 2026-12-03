@@ -2552,6 +2552,13 @@ button.cal-day:hover { background: var(--lecture-tint); }
 .exm-table tr.exm-row-absent > th:first-child { box-shadow: inset 4px 0 0 var(--red-ink); }
 .exm-day li.exm-row-late > a { box-shadow: inset 4px 0 0 var(--att-warn); padding-left: 10px; }
 .exm-day li.exm-row-absent > a { box-shadow: inset 4px 0 0 var(--red-ink); padding-left: 10px; }
+.exm-sitting-head { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px; font-size: 14px; color: var(--ink); scroll-margin-top: 80px; }
+.exm-sitting-jump { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 13px; color: var(--ink-muted); }
+.exm-sitting-jump a { padding: 4px 10px; border-radius: 999px; background: var(--surface); color: var(--red-ink); font-weight: 600; text-decoration: none; }
+.exm-sitting-jump a:hover { background: var(--red-tint-strong); }
+.exm-mark-go { padding: 3px 10px; border-radius: 999px; background: var(--red-ink); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.exm-papers { margin: 4px 0 0; }
+.exm-papers > summary { cursor: pointer; padding: 6px 0; font-size: 13px; color: var(--ink-muted); }
 .exm-n-late { color: var(--att-warn); font-weight: 700; }
 .exm-n-absent { color: var(--red-ink); font-weight: 700; }
 .exm-quick { display: inline-flex; gap: 4px; }
