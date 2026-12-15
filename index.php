@@ -375,11 +375,11 @@ try {
     </button>
     <div class="range-dates" id="range-dates">
       <?php /* No name: picking a semester is its own navigation (?sem=, no
-               dates), done by js/dashboard.js. Lit like a chip while the whole
+               dates), done by js/dashboard.js. is-active while the whole
                semester is on screen, which is the landing view. */ ?>
       <div class="range-sem-row">
       <label class="range-sem<?= $isWholeSem ? ' is-active' : '' ?>" title="Semester">
-        <span class="sr-only">Semester</span>
+        <span class="range-sem-key">Semester</span>
         <select id="range-sem">
           <?php foreach ($semesters as $s): ?>
           <option value="<?= htmlspecialchars($s['id']) ?>"<?= $s['id'] === $semester['id'] ? ' selected' : '' ?>><?= htmlspecialchars($s['label']) ?></option>

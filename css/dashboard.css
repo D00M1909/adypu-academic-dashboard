@@ -776,30 +776,41 @@ main { max-width: 1280px; margin: 0 auto; padding: 28px; }
   box-shadow: var(--shadow-sm);
 }
 :root[data-theme="dark"] .range-preset.is-active { background: #2a3544; }
-/* The semester: on its own line above From, in the same grey as the chips,
-   lit like one while the whole semester is on screen. */
-.range-sem-row { grid-column: 1 / -1; flex-basis: 100%; display: flex; }
+/* The semester: a row above the two dates, exactly as wide as From to the
+   To input, so it reads as the heading of the range it sets. One box like the
+   date inputs (same height, border, shadow), "Semester" as a muted key and the
+   value beside it. The select fills the whole box, so a click anywhere opens
+   it. The value goes red while the whole semester is on screen, the way a
+   chip lights; a custom range turns the From/To labels red instead. */
+.range-sem-row { grid-row: 1; grid-column: 1 / 5; display: flex; }
+/* Or From slips into the empty fifth cell beside it. */
+.range-dates > :not(.range-sem-row) { grid-row: 2; }
 .range-sem {
-  position: relative; display: inline-flex; align-items: center;
-  background: var(--surface); border: 1px solid var(--hairline); border-radius: 10px;
-  padding: 3px;
+  position: relative; flex: 1; display: flex; align-items: center;
+  background: var(--surface-raised); border: 1px solid var(--hairline);
+  border-radius: 10px; box-shadow: var(--shadow-sm);
+  transition: border-color 0.12s var(--ease-out);
+}
+.range-sem:hover { border-color: var(--red-tint-strong); }
+.range-sem:focus-within { outline: 2px solid var(--red-ink); outline-offset: 1px; }
+.range-sem-key {
+  position: absolute; left: 12px; pointer-events: none;
+  font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--ink-muted);
 }
 .range-sem select {
   appearance: none; -webkit-appearance: none;
-  font: inherit; font-size: 13px; font-weight: 600;
-  color: var(--ink-muted); background: transparent;
-  border: 1px solid transparent; border-radius: 7px;
-  padding: 6px 30px 6px 12px; cursor: pointer;
+  flex: 1; min-width: 0;
+  font: inherit; font-size: 13px; font-weight: 600; color: var(--ink);
+  background: transparent; border: 0; outline: none;
+  padding: 6px 32px 6px 86px; cursor: pointer;
 }
-.range-sem select:hover { color: var(--ink); }
-.range-sem.is-active select { color: var(--red-ink); background: var(--surface-raised); box-shadow: var(--shadow-sm); }
-:root[data-theme="dark"] .range-sem.is-active select { background: #2a3544; }
+.range-sem.is-active select { color: var(--red-ink); }
 .range-sem select option { color: var(--ink); background: var(--surface-raised); }
 .range-sem svg {
-  position: absolute; right: 12px; width: 14px; height: 14px; pointer-events: none;
+  position: absolute; right: 10px; width: 14px; height: 14px; pointer-events: none;
   fill: none; stroke: var(--ink-muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
 }
-.range-sem.is-active svg { stroke: var(--red-ink); }
 /* A custom range lights no chip, so the inputs carry the state on their own. */
 .range-bar:not(:has(.is-active)) .range-dates label { color: var(--red-ink); font-weight: 600; }
 /* A grid, so the column stays as wide as the dates with the semester on a
@@ -863,6 +874,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 28px; }
      and the headline number — the two things a phone actually reads — stay. */
   .range-dates { display: none; }
   .range-bar.is-open .range-dates { display: flex; flex-wrap: wrap; flex-basis: 100%; }
+  .range-bar.is-open .range-sem-row { flex-basis: 100%; }
   .range-more { display: inline-flex; align-items: center; }
   /* Tight enough that all five chips hold one row at 375px. Two rows here cost
      40px of a viewport this bar is already pinning a fifth of. */
