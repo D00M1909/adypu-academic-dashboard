@@ -776,14 +776,11 @@
       // the listener above.
       rememberScroll();
 
-      if (preset === 'latest') {
-        // No range at all: the server picks the newest day with data.
-        window.location.search = window.DASHBOARD_VIEW && window.DASHBOARD_VIEW.partners ? '?view=partners' : '';
-        return;
-      }
+      // Anchored on the semester on screen: its newest day with data, so
+      // Latest day on last semester is that semester's last day.
       var latest = window.ATTENDANCE_RANGE.latest;
       var to = preset === 'today' ? today : latest;
-      var from = preset === 'today' ? today : isoDaysBefore(latest, Number(preset) - 1);
+      var from = preset === 'today' || preset === 'latest' ? to : isoDaysBefore(latest, Number(preset) - 1);
       // When today's data is also the newest data, the dates alone cannot say
       // whether the user chose Today or Latest day. Carry the selected intent.
       presetInput.value = preset;
@@ -792,6 +789,19 @@
       form.submit();
     });
   });
+
+  // A semester is a navigation of its own: no dates, so the server shows the
+  // whole of it (resolve_semester_range in includes/semester.php).
+  var semPicker = document.getElementById('range-sem');
+  if (semPicker) {
+    semPicker.addEventListener('change', function () {
+      rememberScroll();
+      var q = new URLSearchParams();
+      if (window.DASHBOARD_VIEW && window.DASHBOARD_VIEW.partners) q.set('view', 'partners');
+      q.set('sem', semPicker.value);
+      window.location.search = '?' + q.toString();
+    });
+  }
 
   // Editing either native date input turns the selection into a custom range.
   // The server can still light a matching preset as a fallback, but a stale

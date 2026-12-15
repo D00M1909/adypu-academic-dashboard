@@ -92,7 +92,14 @@ replaces their own reading.
   reported. Invented strengths stay out (`class_estimated()`: the placeholder
   schools, plus `ESTIMATED_STRENGTHS` inside real ones), and `E of N classes`
   follows whenever that leaves any out. Partners count on their own tab only.
-- With no dates in the URL the page opens on the newest day that has data.
+- **Semesters** (`includes/semester.php`): odd is 1 Jul to 31 Dec, even 1 Jan to
+  30 Jun, both of the year that began in July (`Odd Sem 2026-27`). With no
+  dates in the URL the page opens on a whole semester, first to last day with
+  data: `?sem=` picks one, otherwise the semester of the newest day with data
+  (so the gap between terms keeps the one just finished). The picker lists
+  every semester with data plus the current one. Latest day / 7 / 30 days
+  anchor on the semester on screen; a range from the chips or the date inputs
+  belongs to the semester its last day falls in.
 
 **Rosters** (`data/roster/<school>.php`) are per school, keyed by class. A class
 with a roster gets a tick list in `mark.php` and `present` is computed on the

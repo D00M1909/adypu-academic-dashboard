@@ -692,6 +692,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 28px; }
   .brand, .app-header h1 { min-width: 0; }
   .brand-logo img { height: 40px; }
   .range-bar { align-items: stretch; }
+  .range-sem { order: 0; }
   .range-presets { order: 1; }
   .range-summary { order: 2; flex-basis: 100%; }
   .range-dates { order: 3; }
@@ -776,6 +777,29 @@ main { max-width: 1280px; margin: 0 auto; padding: 28px; }
   box-shadow: var(--shadow-sm);
 }
 :root[data-theme="dark"] .range-preset.is-active { background: #2a3544; }
+/* The semester: the same grey control as the chips, lit like one while the
+   whole semester is on screen. */
+.range-sem {
+  position: relative; display: inline-flex; align-items: center;
+  background: var(--surface); border: 1px solid var(--hairline); border-radius: 10px;
+  padding: 3px;
+}
+.range-sem select {
+  appearance: none; -webkit-appearance: none;
+  font: inherit; font-size: 13px; font-weight: 600;
+  color: var(--ink-muted); background: transparent;
+  border: 1px solid transparent; border-radius: 7px;
+  padding: 6px 30px 6px 12px; cursor: pointer;
+}
+.range-sem select:hover { color: var(--ink); }
+.range-sem.is-active select { color: var(--red-ink); background: var(--surface-raised); box-shadow: var(--shadow-sm); }
+:root[data-theme="dark"] .range-sem.is-active select { background: #2a3544; }
+.range-sem select option { color: var(--ink); background: var(--surface-raised); }
+.range-sem svg {
+  position: absolute; right: 12px; width: 14px; height: 14px; pointer-events: none;
+  fill: none; stroke: var(--ink-muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+.range-sem.is-active svg { stroke: var(--red-ink); }
 /* A custom range lights no chip, so the inputs carry the state on their own. */
 .range-bar:not(:has(.is-active)) .range-dates label { color: var(--red-ink); font-weight: 600; }
 .range-dates {
@@ -1858,7 +1882,7 @@ button.tt-entry + button.tt-entry { margin-top: 6px; border-top-left-radius: 0; 
        is a plain row and the clip would cut the page's own margin. */
     clip-path: none;
   }
-  .range-presets, .range-dates { display: none; }
+  .range-sem, .range-presets, .range-dates { display: none; }
   .tile-quiet { opacity: 1; }
   .range-summary {
     box-shadow: none;

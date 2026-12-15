@@ -2,6 +2,7 @@
 require_once __DIR__ . '/includes/attendance.php';
 require_once __DIR__ . '/includes/structure.php';
 require_once __DIR__ . '/includes/calendar.php';
+require_once __DIR__ . '/includes/semester.php';
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/page.php';
 require_once __DIR__ . '/includes/traffic.php';
@@ -22,14 +23,22 @@ $isPartners = ($_GET['view'] ?? '') === 'partners';
 $groups = $isPartners ? partner_groups() : SCHOOLS;
 $groupRows = $isPartners ? partner_rows() : class_rows();
 
-// The range the page is showing. Both ends missing means the newest day that
-// has data (resolve_range), so the landing view is one real, labelled day and
-// never the empty page "today" gives every morning before the first form.
+// The range the page is showing, and the semester it sits in. No range in the
+// URL means a whole semester: the one ?sem= names, or the current one (the
+// semester of the newest day with data, see resolve_semester_range()).
 $days = get_attendance_days();
-[$from, $to] = resolve_range($days, row_date($_GET['from'] ?? ''), row_date($_GET['to'] ?? ''));
+[$semester, $from, $to, $semSpan] = resolve_semester_range($days, $_GET['sem'] ?? null,
+    row_date($_GET['from'] ?? ''), row_date($_GET['to'] ?? ''));
+$semesters = semester_list($days);
+// A ?sem= with no data and not the current one: still name it in the picker.
+if (!in_array($semester['id'], array_column($semesters, 'id'), true)) {
+    $semesters[] = $semester;
+    usort($semesters, fn($a, $b) => strcmp($b['from'], $a['from']));
+}
+$isWholeSem = [$from, $to] === $semSpan;
 $tree = $days || $isPartners ? aggregate_days($days, $from, $to, $groupRows) : get_attendance($from, $to);
 $totals = attendance_totals($tree);
-$rangeLabel = range_label($from, $to);
+$rangeLabel = ($isWholeSem ? $semester['label'] . ', ' : '') . range_label($from, $to);
 $overallPct = attendance_pct($totals);
 
 // Only the days on screen go to the client, for the charts. A month is about
@@ -49,6 +58,9 @@ foreach ($days as $d => $classes) {
     if ($mine) $rangeDays[$d] = $mine;
 }
 $dataDates = $days ? [min(array_keys($days)), max(array_keys($days))] : [$from, $to];
+// The chips anchor on the semester on screen, so Latest day and 7 days on a
+// past semester are its last day and last week, not this week's.
+$semDates = $semSpan;
 
 // The two daily charts always show the 30 days ending on the range's last day,
 // so a single day still opens on a month of context. Same shape and the same
@@ -67,10 +79,10 @@ foreach ($days as $d => $classes) {
 // PHP uses the dashboard's Asia/Kolkata timezone (set in attendance.php), and
 // DateTimeImmutable avoids strtotime treating "-6" like a timezone offset.
 $presetRanges = [
-    'latest' => [$dataDates[1], $dataDates[1]],
+    'latest' => [$semDates[1], $semDates[1]],
     'today' => [date('Y-m-d'), date('Y-m-d')],
-    '7' => [(new DateTimeImmutable($dataDates[1]))->modify('-6 days')->format('Y-m-d'), $dataDates[1]],
-    '30' => [(new DateTimeImmutable($dataDates[1]))->modify('-29 days')->format('Y-m-d'), $dataDates[1]],
+    '7' => [(new DateTimeImmutable($semDates[1]))->modify('-6 days')->format('Y-m-d'), $semDates[1]],
+    '30' => [(new DateTimeImmutable($semDates[1]))->modify('-29 days')->format('Y-m-d'), $semDates[1]],
 ];
 $requestedPreset = $_GET['preset'] ?? '';
 if (!isset($presetRanges[$requestedPreset])) $requestedPreset = '';
@@ -130,6 +142,7 @@ $groupNoun = $isPartners ? 'partner' : 'school';
 // The tabs are links, so switching keeps the range on screen.
 $tabHref = fn(bool $partners): string => '?' . http_build_query(array_filter([
     'view' => $partners ? 'partners' : null,
+    'sem' => $_GET['sem'] ?? null,
     'from' => $_GET['from'] ?? null, 'to' => $_GET['to'] ?? null, 'preset' => $_GET['preset'] ?? null,
 ]));
 ?>
@@ -325,6 +338,18 @@ try {
   <form class="range-bar" method="get" id="range-form">
     <input type="hidden" name="preset" id="range-preset" value="<?= htmlspecialchars($activePreset) ?>">
     <?php if ($isPartners): ?><input type="hidden" name="view" value="partners"><?php endif; ?>
+    <?php /* No name: picking a semester is its own navigation (?sem=, no
+             dates), done by js/dashboard.js. Lit like a chip while the whole
+             semester is on screen, which is the landing view. */ ?>
+    <label class="range-sem<?= $isWholeSem ? ' is-active' : '' ?>" title="Semester">
+      <span class="sr-only">Semester</span>
+      <select id="range-sem">
+        <?php foreach ($semesters as $s): ?>
+        <option value="<?= htmlspecialchars($s['id']) ?>"<?= $s['id'] === $semester['id'] ? ' selected' : '' ?>><?= htmlspecialchars($s['label']) ?></option>
+        <?php endforeach; ?>
+      </select>
+      <svg aria-hidden="true"><use href="#icon-caret"/></svg>
+    </label>
     <div class="range-presets">
       <button class="<?= $presetClass('latest') ?>" type="button" data-preset="latest" aria-pressed="<?= $activePreset === 'latest' ? 'true' : 'false' ?>"><?php /* Five chips have to fit one row on a 375px phone, or the dock grows a
              whole line. Only this label is long enough to matter. */ ?><span class="chip-wide">Latest day</span><span class="chip-narrow">Latest</span></button>
@@ -584,7 +609,8 @@ try {
   ]) ?>;
   window.ATTENDANCE_RANGE = <?= json_encode([
       'from' => $from, 'to' => $to, 'label' => $rangeLabel,
-      'latest' => $dataDates[1], 'earliest' => $dataDates[0],
+      'latest' => $semDates[1], 'earliest' => $dataDates[0],
+      'semester' => $semester['id'],
   ]) ?>;
   // Per-day, per-class present counts for the range on screen, and every
   // class's strength: between them the charts can rescope to any drill-down
