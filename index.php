@@ -358,7 +358,7 @@ ob_start(); ?>
 <details class="account-menu term-menu no-print">
   <summary class="term-trigger" aria-label="Semester: <?= htmlspecialchars($semester['label']) ?>. Change semester">
     <svg class="term-icon" aria-hidden="true"><use href="#icon-term"/></svg>
-    <span class="term-label"><span class="term-kind"><?= htmlspecialchars(strtok($semester['label'], ' ')) ?> Sem</span> <span class="term-year"><?= htmlspecialchars($semester['year']) ?></span></span>
+    <span class="term-label"><span class="term-kind"><?= htmlspecialchars(strtok($semester['label'], ' ')) ?><span class="term-sem"> Sem</span></span> <span class="term-year"><?= htmlspecialchars($semester['year']) ?></span></span>
     <svg class="account-caret" aria-hidden="true"><use href="#icon-caret"/></svg>
   </summary>
   <div class="account-panel term-panel">

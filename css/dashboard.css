@@ -1451,10 +1451,30 @@ input:focus-visible, select:focus-visible {
 .term-panel a[aria-current] .term-check { visibility: visible; }
 /* On the selected row the badge would be red on red; it goes white instead. */
 .term-panel a[aria-current] .term-now { background: var(--surface-raised); }
+/* Signed in, Mark attendance joins the row: brand, five links, switcher,
+   button, theme and account come to ~1300px against a header capped at
+   ~1273px, so it wrapped to two rows at every width. Mark attendance never
+   gives anything up (it is why a faculty member is here); the switcher does,
+   to "Odd 2026-27". Visitors, who never see the button, keep the full name.
+   Under ~1360px the links' icons go too, on every page so the nav does not
+   shift between pages. */
+@media (min-width: 641px) {
+  .header-controls:has(.header-cta) .term-icon,
+  .header-controls:has(.header-cta) .term-sem { display: none; }
+}
+@media (min-width: 641px) and (max-width: 1360px) {
+  .site-nav svg { display: none; }
+}
 /* On a phone the switcher is the left of the controls row, so the panel opens
    from its left edge; hung from the right it ran off the screen. */
 @media (max-width: 640px) {
   .term-panel { left: 0; right: auto; min-width: 288px; max-width: calc(100vw - 32px); }
+  /* Signed in on a phone: switcher left, theme and account right, and Mark
+     attendance a full-width row under them, the thumb's target. Otherwise
+     theme and account fell to a third row of their own. */
+  .header-controls:has(.header-cta):has(.term-menu) { width: 100%; }
+  .header-controls:has(.header-cta) .term-menu { margin-right: auto; }
+  .header-controls:has(.term-menu) .header-cta { order: 10; flex-basis: 100%; justify-content: center; padding-block: 10px; }
 }
 
 /* On a phone the trigger is the initial alone; the panel still names whoever
