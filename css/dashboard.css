@@ -776,17 +776,17 @@ main { max-width: 1280px; margin: 0 auto; padding: 28px; }
   box-shadow: var(--shadow-sm);
 }
 :root[data-theme="dark"] .range-preset.is-active { background: #2a3544; }
-/* The semester: a row above the two dates, exactly as wide as From to the
-   To input, so it reads as the heading of the range it sets. One box like the
+/* The semester: a row above the date controls, centred over all of them
+   (From to Report), so it reads as the heading of the range it sets. One box like the
    date inputs (same height, border, shadow), "Semester" as a muted key and the
    value beside it. The select fills the whole box, so a click anywhere opens
    it. The value goes red while the whole semester is on screen, the way a
    chip lights; a custom range turns the From/To labels red instead. */
-.range-sem-row { grid-row: 1; grid-column: 1 / 5; display: flex; }
+.range-sem-row { grid-row: 1; grid-column: 1 / -1; display: flex; justify-content: center; }
 /* Or From slips into the empty fifth cell beside it. */
 .range-dates > :not(.range-sem-row) { grid-row: 2; }
 .range-sem {
-  position: relative; flex: 1; display: flex; align-items: center;
+  position: relative; display: flex; align-items: center;
   background: var(--surface-raised); border: 1px solid var(--hairline);
   border-radius: 10px; box-shadow: var(--shadow-sm);
   transition: border-color 0.12s var(--ease-out);
