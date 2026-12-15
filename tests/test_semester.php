@@ -49,4 +49,9 @@ assert($span === ['2026-08-03', '2026-12-10'], 'span is the semester\'s data, no
 [$sem] = resolve_semester_range($days, 'nonsense', null, null, '2026-12-15');
 assert($sem['id'] === '2026-27-odd', 'a bad id should fall back');
 
+// --- The header switcher's entries ------------------------------------------
+$menu = semester_menu($days, semester_list($days, '2026-12-15'), '2026-12-15');
+assert($menu[0]['span'] === 'Jul to Dec 2026' && $menu[0]['days'] === 2 && $menu[0]['current'], 'current entry wrong');
+assert($menu[1]['span'] === 'Jan to Jun 2026' && $menu[1]['days'] === 1 && !$menu[1]['current'], 'past entry wrong');
+
 echo "OK\n";

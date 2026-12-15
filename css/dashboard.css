@@ -676,8 +676,10 @@ main { max-width: 1280px; margin: 0 auto; padding: 28px; }
 
 @media (max-width: 640px) {
   main { padding: 20px 16px; }
-  /* Wrapped over three rows, a sticky header would eat half a phone screen. */
-  .app-header { position: static; }
+  /* Wrapped over three rows, a sticky header would eat half a phone screen.
+     Relative, not static: static drops the z-index, and the header's menus
+     (semester, account) then opened underneath the pinned range bar. */
+  .app-header { position: relative; }
   .schools-grid, .partners-grid, .years-grid, .branches-grid, .divisions-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .division-grid { grid-template-columns: minmax(0, 1fr); }
   .header-inner { flex-direction: row; flex-wrap: wrap; align-items: center; row-gap: 10px; }
@@ -776,49 +778,11 @@ main { max-width: 1280px; margin: 0 auto; padding: 28px; }
   box-shadow: var(--shadow-sm);
 }
 :root[data-theme="dark"] .range-preset.is-active { background: #2a3544; }
-/* The semester: a row above the date controls, centred over all of them
-   (From to Report), so it reads as the heading of the range it sets. One box like the
-   date inputs (same height, border, shadow), "Semester" as a muted key and the
-   value beside it. The select fills the whole box, so a click anywhere opens
-   it. The value goes red while the whole semester is on screen, the way a
-   chip lights; a custom range turns the From/To labels red instead. */
-.range-sem-row { grid-row: 1; grid-column: 1 / -1; display: flex; justify-content: center; }
-/* Or From slips into the empty fifth cell beside it. */
-.range-dates > :not(.range-sem-row) { grid-row: 2; }
-.range-sem {
-  position: relative; display: flex; align-items: center;
-  background: var(--surface-raised); border: 1px solid var(--hairline);
-  border-radius: 10px; box-shadow: var(--shadow-sm);
-  transition: border-color 0.12s var(--ease-out);
-}
-.range-sem:hover { border-color: var(--red-tint-strong); }
-.range-sem:focus-within { outline: 2px solid var(--red-ink); outline-offset: 1px; }
-.range-sem-key {
-  position: absolute; left: 12px; pointer-events: none;
-  font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
-  color: var(--ink-muted);
-}
-.range-sem select {
-  appearance: none; -webkit-appearance: none;
-  flex: 1; min-width: 0;
-  font: inherit; font-size: 13px; font-weight: 600; color: var(--ink);
-  background: transparent; border: 0; outline: none;
-  padding: 6px 32px 6px 86px; cursor: pointer;
-}
-.range-sem.is-active select { color: var(--red-ink); }
-.range-sem select option { color: var(--ink); background: var(--surface-raised); }
-.range-sem svg {
-  position: absolute; right: 10px; width: 14px; height: 14px; pointer-events: none;
-  fill: none; stroke: var(--ink-muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
-}
 /* A custom range lights no chip, so the inputs carry the state on their own. */
-.range-bar:not(:has(.is-active)) .range-dates label { color: var(--red-ink); font-weight: 600; }
-/* A grid, so the column stays as wide as the dates with the semester on a
-   row above: a wrapping flex row took the whole bar's width and dropped the
-   dates below the chips. The phone's open panel sets flex again. */
+/* The whole semester (the landing view) is no custom range either. */
+.range-bar:not(.is-sem):not(:has(.is-active)) .range-dates label { color: var(--red-ink); font-weight: 600; }
 .range-dates {
-  display: grid;
-  grid-template-columns: repeat(5, auto);
+  display: flex;
   align-items: center;
   gap: 8px;
   font-size: 13px;
@@ -874,7 +838,6 @@ main { max-width: 1280px; margin: 0 auto; padding: 28px; }
      and the headline number — the two things a phone actually reads — stay. */
   .range-dates { display: none; }
   .range-bar.is-open .range-dates { display: flex; flex-wrap: wrap; flex-basis: 100%; }
-  .range-bar.is-open .range-sem-row { flex-basis: 100%; }
   .range-more { display: inline-flex; align-items: center; }
   /* Tight enough that all five chips hold one row at 375px. Two rows here cost
      40px of a viewport this bar is already pinning a fifth of. */
@@ -1439,6 +1402,61 @@ input:focus-visible, select:focus-visible {
 .account-panel a:hover { background: var(--red-tint); color: var(--red-ink); }
 .account-panel-out { color: var(--red-ink); }
 
+/* ---------- The semester switcher (dashboard header) ----------
+   The account menu's trigger and panel, so the header reads as one set of
+   controls. The trigger names the semester in plain sight ("Odd Sem 2026-27")
+   because it is the scope of every number on the page; the panel lists each
+   semester with its months and how much data it holds. */
+.term-trigger {
+  display: flex; align-items: center; gap: 7px;
+  height: 36px; padding: 0 9px 0 10px; border-radius: 10px;
+  font-size: 13px; font-weight: 600; color: #fff;
+  background: rgba(0, 0, 0, 0.15);
+  cursor: pointer; list-style: none; white-space: nowrap;
+  user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s var(--ease-out);
+}
+.term-trigger::-webkit-details-marker { display: none; }
+.term-trigger:hover, .term-menu[open] .term-trigger { background: rgba(0, 0, 0, 0.28); }
+.term-trigger svg { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.term-icon { width: 16px; height: 16px; opacity: 0.85; }
+.term-year { font-variant-numeric: tabular-nums; opacity: 0.78; font-weight: 500; }
+.term-menu[open] .account-caret { transform: rotate(180deg); }
+
+.term-panel { min-width: 288px; }
+.term-menu[open] .term-panel { animation: term-in 0.14s var(--ease-out); }
+@keyframes term-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .term-menu[open] .term-panel { animation: none; } }
+.term-panel-head {
+  margin: 0; padding: 6px 10px 8px;
+  font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--ink-muted);
+}
+.term-panel a { justify-content: space-between; gap: 14px; min-height: 54px; }
+.term-option { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.term-option-name { display: flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; }
+.term-option-meta { font-size: 12px; font-weight: 400; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.term-now {
+  font-size: 10px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+  color: var(--red-ink); background: var(--red-tint);
+  padding: 2px 7px; border-radius: 999px;
+}
+.term-check {
+  width: 16px; height: 16px; flex: none; visibility: hidden;
+  fill: none; stroke: var(--red-ink); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round;
+}
+.term-panel a[aria-current] { background: var(--red-tint); }
+.term-panel a[aria-current] .term-option-name { color: var(--red-ink); }
+.term-panel a[aria-current] .term-check { visibility: visible; }
+/* On the selected row the badge would be red on red; it goes white instead. */
+.term-panel a[aria-current] .term-now { background: var(--surface-raised); }
+/* On a phone the switcher is the left of the controls row, so the panel opens
+   from its left edge; hung from the right it ran off the screen. */
+@media (max-width: 640px) {
+  .term-panel { left: 0; right: auto; min-width: 288px; max-width: calc(100vw - 32px); }
+}
+
 /* On a phone the trigger is the initial alone; the panel still names whoever
    it belongs to, so nothing is lost. */
 @media (max-width: 480px) {
@@ -1898,7 +1916,7 @@ button.tt-entry + button.tt-entry { margin-top: 6px; border-top-left-radius: 0; 
        is a plain row and the clip would cut the page's own margin. */
     clip-path: none;
   }
-  .range-sem, .range-presets, .range-dates { display: none; }
+  .range-presets, .range-dates { display: none; }
   .tile-quiet { opacity: 1; }
   .range-summary {
     box-shadow: none;

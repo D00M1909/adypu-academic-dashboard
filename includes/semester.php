@@ -81,3 +81,20 @@ function resolve_semester_range(array $days, ?string $semId, ?string $from, ?str
     if (!$from) [$from, $to] = $span;
     return [$sem, $from, $to, $span];
 }
+
+// The switcher's entries: each semester with its months ("Jul to Dec 2026"),
+// how many days have data, and whether it is the one running today.
+function semester_menu(array $days, array $list, ?string $today = null): array {
+    $now = semester_of($today ?? date('Y-m-d'))['id'];
+    $out = [];
+    foreach ($list as $s) {
+        $n = count(array_filter(array_keys($days), fn($d) => $d >= $s['from'] && $d <= $s['to']));
+        $odd = substr($s['id'], -3) === 'odd';
+        $out[] = $s + [
+            'days' => $n,
+            'current' => $s['id'] === $now,
+            'span' => ($odd ? 'Jul to Dec ' : 'Jan to Jun ') . substr($s['to'], 0, 4),
+        ];
+    }
+    return $out;
+}

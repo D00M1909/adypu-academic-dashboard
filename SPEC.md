@@ -96,8 +96,9 @@ replaces their own reading.
   30 Jun, both of the year that began in July (`Odd Sem 2026-27`). With no
   dates in the URL the page opens on a whole semester, first to last day with
   data: `?sem=` picks one, otherwise the semester of the newest day with data
-  (so the gap between terms keeps the one just finished). The picker lists
-  every semester with data plus the current one. Latest day / 7 / 30 days
+  (so the gap between terms keeps the one just finished). The switcher sits in
+  the header beside the theme toggle and lists every semester with data plus
+  the current one, each with its months and days of data. Latest day / 7 / 30 days
   anchor on the semester on screen; a range from the chips or the date inputs
   belongs to the semester its last day falls in.
 

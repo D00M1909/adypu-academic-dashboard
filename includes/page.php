@@ -46,7 +46,9 @@ function account_menu(): string {
 // 'mark' hides the Mark attendance button on the page it would lead to.
 // The icons it uses must be in each page's sprite: chart, rooms, event, mark,
 // audit, exam, user, caret, sun, moon.
-function site_header(string $title, string $current = ''): void {
+// $controls is HTML for the start of the right-hand controls: a page's own
+// scope switcher (the dashboard's semester), drawn like the account menu.
+function site_header(string $title, string $current = '', string $controls = ''): void {
     $signedIn = function_exists('auth_user') && auth_user() !== null;
     $nav = ['attendance' => ['index.php', 'chart', 'Attendance'], 'timetable' => ['rooms.php', 'rooms', 'Timetable'], 'events' => ['events.php', 'event', 'Events']];
     // Open to everyone to read; changing anything needs an account (audit.php).
@@ -65,6 +67,7 @@ function site_header(string $title, string $current = ''): void {
       <?php endforeach; ?>
     </nav>
     <div class="header-controls">
+      <?= $controls ?>
       <?php if ($signedIn && $current !== 'mark'): ?>
       <a class="header-cta no-print" href="mark.php"><svg aria-hidden="true"><use href="#icon-mark"/></svg><span>Mark attendance</span></a>
       <?php endif; ?>

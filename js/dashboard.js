@@ -769,6 +769,8 @@
   document.querySelectorAll('.range-preset').forEach(function (button) {
     button.addEventListener('click', function () {
       var preset = button.dataset.preset;
+      // The phone's Dates chip shares the class and has no preset of its own.
+      if (!preset) return;
       var form = document.getElementById('range-form');
       var presetInput = document.getElementById('range-preset');
       var today = dashboardToday();
@@ -790,18 +792,11 @@
     });
   });
 
-  // A semester is a navigation of its own: no dates, so the server shows the
-  // whole of it (resolve_semester_range in includes/semester.php).
-  var semPicker = document.getElementById('range-sem');
-  if (semPicker) {
-    semPicker.addEventListener('change', function () {
-      rememberScroll();
-      var q = new URLSearchParams();
-      if (window.DASHBOARD_VIEW && window.DASHBOARD_VIEW.partners) q.set('view', 'partners');
-      q.set('sem', semPicker.value);
-      window.location.search = '?' + q.toString();
-    });
-  }
+  // A semester is a plain link in the header's switcher (the whole of that
+  // semester). Keep the drill-down and the scroll across it, as a range does.
+  document.querySelectorAll('.term-panel a').forEach(function (link) {
+    link.addEventListener('click', rememberScroll);
+  });
 
   // Editing either native date input turns the selection into a custom range.
   // The server can still light a matching preset as a fallback, but a stale

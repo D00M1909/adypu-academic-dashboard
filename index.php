@@ -302,6 +302,20 @@ try {
     <symbol id="icon-chevron" viewBox="0 0 24 24">
       <path d="m9 18 6-6-6-6" />
     </symbol>
+    <symbol id="icon-term" viewBox="0 0 24 24">
+      <rect width="18" height="18" x="3" y="4" rx="2" />
+      <path d="M16 2v4" />
+      <path d="M8 2v4" />
+      <path d="M3 10h18" />
+      <path d="M8 14h.01" />
+      <path d="M12 14h.01" />
+      <path d="M16 14h.01" />
+      <path d="M8 18h.01" />
+      <path d="M12 18h.01" />
+    </symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24">
+      <path d="M20 6 9 17l-5-5" />
+    </symbol>
     <symbol id="icon-caret" viewBox="0 0 24 24">
       <path d="m6 9 6 6 6-6" />
     </symbol>
@@ -331,11 +345,40 @@ try {
   </defs>
 </svg>
 
-<?php site_header(SITE_NAME, 'attendance'); ?>
+<?php
+// The semester switcher, in the header beside the theme toggle: the semester
+// is the scope of everything below it, chips and dates included, so it sits
+// above them rather than among them. A <details> like the account menu (and
+// closed by the same script in js/theme.js); each entry is a plain link to the
+// whole of that semester.
+$termLink = fn(array $s): string => '?' . http_build_query(array_filter([
+    'view' => $isPartners ? 'partners' : null, 'sem' => $s['id'],
+]));
+ob_start(); ?>
+<details class="account-menu term-menu no-print">
+  <summary class="term-trigger" aria-label="Semester: <?= htmlspecialchars($semester['label']) ?>. Change semester">
+    <svg class="term-icon" aria-hidden="true"><use href="#icon-term"/></svg>
+    <span class="term-label"><span class="term-kind"><?= htmlspecialchars(strtok($semester['label'], ' ')) ?> Sem</span> <span class="term-year"><?= htmlspecialchars($semester['year']) ?></span></span>
+    <svg class="account-caret" aria-hidden="true"><use href="#icon-caret"/></svg>
+  </summary>
+  <div class="account-panel term-panel">
+    <p class="term-panel-head">Semester</p>
+    <?php foreach (semester_menu($days, $semesters) as $s): $on = $s['id'] === $semester['id']; ?>
+    <a href="<?= htmlspecialchars($termLink($s)) ?>"<?= $on ? ' aria-current="true"' : '' ?>>
+      <span class="term-option">
+        <span class="term-option-name"><?= htmlspecialchars($s['label']) ?><?php if ($s['current']): ?><span class="term-now">Current</span><?php endif; ?></span>
+        <span class="term-option-meta"><?= htmlspecialchars($s['span']) ?> &middot; <?= $s['days'] ? $s['days'] . ' day' . ($s['days'] === 1 ? '' : 's') . ' of data' : 'No data yet' ?></span>
+      </span>
+      <svg class="term-check" aria-hidden="true"><use href="#icon-check"/></svg>
+    </a>
+    <?php endforeach; ?>
+  </div>
+</details>
+<?php site_header(SITE_NAME, 'attendance', ob_get_clean()); ?>
 
 <main>
 
-  <form class="range-bar" method="get" id="range-form">
+  <form class="range-bar<?= $isWholeSem ? ' is-sem' : '' ?>" method="get" id="range-form">
     <input type="hidden" name="preset" id="range-preset" value="<?= htmlspecialchars($activePreset) ?>">
     <?php if ($isPartners): ?><input type="hidden" name="view" value="partners"><?php endif; ?>
     <div class="range-presets">
@@ -374,20 +417,6 @@ try {
       </span>
     </button>
     <div class="range-dates" id="range-dates">
-      <?php /* No name: picking a semester is its own navigation (?sem=, no
-               dates), done by js/dashboard.js. is-active while the whole
-               semester is on screen, which is the landing view. */ ?>
-      <div class="range-sem-row">
-      <label class="range-sem<?= $isWholeSem ? ' is-active' : '' ?>" title="Semester">
-        <span class="range-sem-key">Semester</span>
-        <select id="range-sem">
-          <?php foreach ($semesters as $s): ?>
-          <option value="<?= htmlspecialchars($s['id']) ?>"<?= $s['id'] === $semester['id'] ? ' selected' : '' ?>><?= htmlspecialchars($s['label']) ?></option>
-          <?php endforeach; ?>
-        </select>
-        <svg aria-hidden="true"><use href="#icon-caret"/></svg>
-      </label>
-      </div>
       <label for="range-from">From</label>
       <input type="date" id="range-from" name="from" value="<?= htmlspecialchars($from) ?>" min="<?= htmlspecialchars($dataDates[0]) ?>" max="<?= htmlspecialchars(date('Y-m-d')) ?>">
       <label for="range-to">To</label>
