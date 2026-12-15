@@ -38,7 +38,7 @@ if (!in_array($semester['id'], array_column($semesters, 'id'), true)) {
 $isWholeSem = [$from, $to] === $semSpan;
 $tree = $days || $isPartners ? aggregate_days($days, $from, $to, $groupRows) : get_attendance($from, $to);
 $totals = attendance_totals($tree);
-$rangeLabel = ($isWholeSem ? $semester['label'] . ', ' : '') . range_label($from, $to);
+$rangeLabel = range_label($from, $to);
 $overallPct = attendance_pct($totals);
 
 // Only the days on screen go to the client, for the charts. A month is about
@@ -338,18 +338,6 @@ try {
   <form class="range-bar" method="get" id="range-form">
     <input type="hidden" name="preset" id="range-preset" value="<?= htmlspecialchars($activePreset) ?>">
     <?php if ($isPartners): ?><input type="hidden" name="view" value="partners"><?php endif; ?>
-    <?php /* No name: picking a semester is its own navigation (?sem=, no
-             dates), done by js/dashboard.js. Lit like a chip while the whole
-             semester is on screen, which is the landing view. */ ?>
-    <label class="range-sem<?= $isWholeSem ? ' is-active' : '' ?>" title="Semester">
-      <span class="sr-only">Semester</span>
-      <select id="range-sem">
-        <?php foreach ($semesters as $s): ?>
-        <option value="<?= htmlspecialchars($s['id']) ?>"<?= $s['id'] === $semester['id'] ? ' selected' : '' ?>><?= htmlspecialchars($s['label']) ?></option>
-        <?php endforeach; ?>
-      </select>
-      <svg aria-hidden="true"><use href="#icon-caret"/></svg>
-    </label>
     <div class="range-presets">
       <button class="<?= $presetClass('latest') ?>" type="button" data-preset="latest" aria-pressed="<?= $activePreset === 'latest' ? 'true' : 'false' ?>"><?php /* Five chips have to fit one row on a 375px phone, or the dock grows a
              whole line. Only this label is long enough to matter. */ ?><span class="chip-wide">Latest day</span><span class="chip-narrow">Latest</span></button>
@@ -386,6 +374,20 @@ try {
       </span>
     </button>
     <div class="range-dates" id="range-dates">
+      <?php /* No name: picking a semester is its own navigation (?sem=, no
+               dates), done by js/dashboard.js. Lit like a chip while the whole
+               semester is on screen, which is the landing view. */ ?>
+      <div class="range-sem-row">
+      <label class="range-sem<?= $isWholeSem ? ' is-active' : '' ?>" title="Semester">
+        <span class="sr-only">Semester</span>
+        <select id="range-sem">
+          <?php foreach ($semesters as $s): ?>
+          <option value="<?= htmlspecialchars($s['id']) ?>"<?= $s['id'] === $semester['id'] ? ' selected' : '' ?>><?= htmlspecialchars($s['label']) ?></option>
+          <?php endforeach; ?>
+        </select>
+        <svg aria-hidden="true"><use href="#icon-caret"/></svg>
+      </label>
+      </div>
       <label for="range-from">From</label>
       <input type="date" id="range-from" name="from" value="<?= htmlspecialchars($from) ?>" min="<?= htmlspecialchars($dataDates[0]) ?>" max="<?= htmlspecialchars(date('Y-m-d')) ?>">
       <label for="range-to">To</label>
