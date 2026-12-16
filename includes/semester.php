@@ -98,3 +98,52 @@ function semester_menu(array $days, array $list, ?string $today = null): array {
     }
     return $out;
 }
+
+// --- The semester the whole site is on ----------------------------------------
+// One choice for every tab: ?sem= picks it and a cookie carries it to the next
+// page. A browser-session cookie, not a lasting one: someone who looked at last
+// semester once must not find every tab still on it next week. With no choice,
+// each page shows the current semester (index.php and report.php fall back to
+// the semester with the newest attendance, see resolve_semester_range()).
+const SEMESTER_COOKIE = 'adypu_sem';
+
+function semester_chosen(): ?array {
+    static $chosen = false;
+    if ($chosen !== false) return $chosen;
+    $id = $_GET['sem'] ?? null;
+    if (is_string($id) && ($sem = semester_by_id($id))) {
+        if (!headers_sent()) setcookie(SEMESTER_COOKIE, $id, ['path' => '/', 'samesite' => 'Lax']);
+        $_COOKIE[SEMESTER_COOKIE] = $id;
+        return $chosen = $sem;
+    }
+    $id = $_COOKIE[SEMESTER_COOKIE] ?? null;
+    return $chosen = is_string($id) ? semester_by_id($id) : null;
+}
+
+// The semester this page is showing, for the header to name. A page that
+// works it out itself (the dashboard) says so by passing it in first.
+function semester_shown(?array $set = null): array {
+    static $shown = null;
+    if ($set !== null) $shown = $set;
+    return $shown ?? semester_chosen() ?? semester_of(date('Y-m-d'));
+}
+
+function semester_is_current(array $sem, ?string $today = null): bool {
+    return $sem['id'] === semester_of($today ?? date('Y-m-d'))['id'];
+}
+
+function semester_next(array $sem): array {
+    return semester_of(date('Y-m-d', strtotime($sem['to'] . ' +1 day')));
+}
+
+// The banner a page built from this term's timetable shows when another
+// semester is picked: the page has nothing for it, and must not pass off the
+// current term's data as that semester's.
+function semester_term_only_note(string $what): string {
+    $shown = semester_shown();
+    $now = semester_of(date('Y-m-d'));
+    if ($shown['id'] === $now['id']) return '';
+    return '<p class="cal-strip sem-note"><svg aria-hidden="true"><use href="#icon-term"/></svg>'
+         . '<strong>' . htmlspecialchars($what) . ' is for ' . htmlspecialchars($now['label']) . '</strong>'
+         . '<small>Nothing is stored for ' . htmlspecialchars($shown['label']) . ', so this is the current term.</small></p>';
+}

@@ -15,7 +15,10 @@ auth_boot();
 traffic_hit('report');
 
 $days = get_attendance_days();
-[$from, $to] = resolve_range($days, row_date($_GET['from'] ?? ''), row_date($_GET['to'] ?? ''));
+// No dates means the whole semester the site is on, as on the dashboard.
+[$semester, $from, $to] = resolve_semester_range($days, semester_chosen()['id'] ?? null,
+    row_date($_GET['from'] ?? ''), row_date($_GET['to'] ?? ''));
+semester_shown($semester);
 $classRows = class_rows();
 $tree = aggregate_days($days, $from, $to, $classRows);
 $rows = report_rows($classRows, $tree, $days, get_attendance_faculty(), $from, $to,

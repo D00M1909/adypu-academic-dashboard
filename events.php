@@ -16,7 +16,10 @@ $admin = auth_is_admin();
 
 $years = calendar_years();
 $pick = function (array $in) use ($years): array {
-    $month = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) ($in['month'] ?? '')) ? $in['month'] : date('Y-m');
+    // No month: this month in the current semester, else the semester's first.
+    $sem = semester_shown();
+    $default = date('Y-m') >= substr($sem['from'], 0, 7) && date('Y-m') <= substr($sem['to'], 0, 7) ? date('Y-m') : substr($sem['from'], 0, 7);
+    $month = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) ($in['month'] ?? '')) ? $in['month'] : $default;
     $school = isset(SCHOOLS[$in['school'] ?? '']) ? $in['school'] : '';
     $year = in_array($in['year'] ?? '', $years, true) ? $in['year'] : '';
     return [$month, $school, $year];
@@ -69,7 +72,8 @@ if (($_GET['view'] ?? '') === 'report') {
 $first = new DateTimeImmutable("$month-01");
 $last = $first->modify('last day of this month');
 $today = date('Y-m-d');
-$link = fn(array $over): string => 'events.php?' . http_build_query(array_filter(array_merge(compact('month', 'school', 'year'), $over)));
+// Named, not compact(): an arrow function captures only the variables it names.
+$link = fn(array $over): string => 'events.php?' . http_build_query(array_filter(array_merge(['month' => $month, 'school' => $school, 'year' => $year], $over)));
 
 $shown = array_values(array_filter(calendar_all(), fn($x) => calendar_applies($x, $school, $year)));
 $inMonth = calendar_between($shown, $first->format('Y-m-d'), $last->format('Y-m-d'));

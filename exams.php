@@ -50,6 +50,13 @@ $alloc = in_array($_GET['alloc'] ?? '', ['full', 'short'], true) ? (string) $_GE
 $st = isset(EXAM_STATUS_LABEL[$_GET['st'] ?? '']) ? (string) $_GET['st'] : '';
 // Upcoming (today on, the default), past (read only), or both.
 $when = in_array($_GET['when'] ?? '', ['past', 'all'], true) ? (string) $_GET['when'] : '';
+// The semester the site is on bounds the schedule when no dates are given. A
+// semester already over has no upcoming exams, so it opens on all of them.
+$sem = semester_shown();
+if ($from === '' && $to === '' && $eid === '') {
+    [$from, $to] = [$sem['from'], $sem['to']];
+    if (!isset($_GET['when']) && $sem['to'] < $today) $when = 'all';
+}
 
 $tabs = ['exams' => 'By exam', 'chart' => 'Duty chart', 'faculty' => 'Faculty duties', 'report' => 'Report'];
 $view = (string) ($_GET['view'] ?? '');

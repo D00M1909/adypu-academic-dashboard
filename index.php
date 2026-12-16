@@ -27,7 +27,7 @@ $groupRows = $isPartners ? partner_rows() : class_rows();
 // URL means a whole semester: the one ?sem= names, or the current one (the
 // semester of the newest day with data, see resolve_semester_range()).
 $days = get_attendance_days();
-[$semester, $from, $to, $semSpan] = resolve_semester_range($days, $_GET['sem'] ?? null,
+[$semester, $from, $to, $semSpan] = resolve_semester_range($days, semester_chosen()['id'] ?? null,
     row_date($_GET['from'] ?? ''), row_date($_GET['to'] ?? ''));
 $semesters = semester_list($days);
 // A ?sem= with no data and not the current one: still name it in the picker.
@@ -345,36 +345,7 @@ try {
   </defs>
 </svg>
 
-<?php
-// The semester switcher, in the header beside the theme toggle: the semester
-// is the scope of everything below it, chips and dates included, so it sits
-// above them rather than among them. A <details> like the account menu (and
-// closed by the same script in js/theme.js); each entry is a plain link to the
-// whole of that semester.
-$termLink = fn(array $s): string => '?' . http_build_query(array_filter([
-    'view' => $isPartners ? 'partners' : null, 'sem' => $s['id'],
-]));
-ob_start(); ?>
-<details class="account-menu term-menu no-print">
-  <summary class="term-trigger" aria-label="Semester: <?= htmlspecialchars($semester['label']) ?>. Change semester">
-    <svg class="term-icon" aria-hidden="true"><use href="#icon-term"/></svg>
-    <span class="term-label"><span class="term-kind"><?= htmlspecialchars(strtok($semester['label'], ' ')) ?><span class="term-sem"> Sem</span></span> <span class="term-year"><?= htmlspecialchars($semester['year']) ?></span></span>
-    <svg class="account-caret" aria-hidden="true"><use href="#icon-caret"/></svg>
-  </summary>
-  <div class="account-panel term-panel">
-    <p class="term-panel-head">Semester</p>
-    <?php foreach (semester_menu($days, $semesters) as $s): $on = $s['id'] === $semester['id']; ?>
-    <a href="<?= htmlspecialchars($termLink($s)) ?>"<?= $on ? ' aria-current="true"' : '' ?>>
-      <span class="term-option">
-        <span class="term-option-name"><?= htmlspecialchars($s['label']) ?><?php if ($s['current']): ?><span class="term-now">Current</span><?php endif; ?></span>
-        <span class="term-option-meta"><?= htmlspecialchars($s['span']) ?> &middot; <?= $s['days'] ? $s['days'] . ' day' . ($s['days'] === 1 ? '' : 's') . ' of data' : 'No data yet' ?></span>
-      </span>
-      <svg class="term-check" aria-hidden="true"><use href="#icon-check"/></svg>
-    </a>
-    <?php endforeach; ?>
-  </div>
-</details>
-<?php site_header(SITE_NAME, 'attendance', ob_get_clean()); ?>
+<?php semester_shown($semester); site_header(SITE_NAME, 'attendance'); ?>
 
 <main>
 
@@ -439,7 +410,10 @@ ob_start(); ?>
 
   <?php /* Partners keep their own calendar, so a school holiday says nothing here. */ ?>
   <?php $calendar = $isPartners ? [] : calendar_all(); ?>
-  <?= calendar_strips($calendar, $from, $to) ?>
+  <?php /* Only what is still ahead or running: a holiday already over is old
+           news on the landing view (user's call). The charts' holiday bands
+           still read every entry from $calendar. */ ?>
+  <?= calendar_strips(array_filter($calendar, fn($c) => $c['to'] >= date('Y-m-d')), $from, $to) ?>
 
   <div id="tab-adypu" class="tab-panel">
     <nav class="breadcrumb" id="breadcrumb" aria-label="Drill-down path" hidden></nav>

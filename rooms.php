@@ -176,6 +176,7 @@ $roomParts = function (string $r): array {
 };
 
 page_head('Room timetable', 'page-wide', 'timetable');
+echo semester_term_only_note('The room timetable');
 ?>
 <?php if (empty($t['rooms'])): ?>
   <section class="card tt-empty">

@@ -46,9 +46,53 @@ function account_menu(): string {
 // 'mark' hides the Mark attendance button on the page it would lead to.
 // The icons it uses must be in each page's sprite: chart, rooms, event, mark,
 // audit, exam, user, caret, sun, moon.
-// $controls is HTML for the start of the right-hand controls: a page's own
-// scope switcher (the dashboard's semester), drawn like the account menu.
+// The semester switcher every tab carries (includes/semester.php): the scope of
+// the whole site, drawn like the account menu and closed by the same script in
+// js/theme.js. Each entry links to this same page on that semester, dropping
+// the page's own dates so the semester decides them. The page must carry the
+// icon-term, icon-check and icon-caret symbols.
+function semester_switcher(): string {
+    require_once __DIR__ . '/semester.php';
+    require_once __DIR__ . '/attendance.php';
+    $days = get_attendance_days();
+    $shown = semester_shown();
+    $now = semester_of(date('Y-m-d'));
+    $list = semester_list($days);
+    foreach ([semester_next($now), $shown] as $extra) {
+        if (!in_array($extra['id'], array_column($list, 'id'), true)) $list[] = $extra;
+    }
+    usort($list, fn($a, $b) => strcmp($b['from'], $a['from']));
+    $next = semester_next($now)['id'];
+
+    $page = basename((string) ($_SERVER['SCRIPT_NAME'] ?? 'index.php'));
+    $keep = array_diff_key($_GET, array_flip(['sem', 'from', 'to', 'preset', 'month', 'date', 'week', 'when', 'done']));
+    $e = fn(string $v): string => htmlspecialchars($v);
+    $kind = strtok($shown['label'], ' ');
+
+    $rows = '';
+    foreach (semester_menu($days, $list) as $s) {
+        $on = $s['id'] === $shown['id'];
+        $badge = $s['current'] ? '<span class="term-now">Current</span>' : ($s['id'] === $next ? '<span class="term-now is-next">Next</span>' : '');
+        $meta = $s['days'] ? $s['days'] . ' day' . ($s['days'] === 1 ? '' : 's') . ' of attendance' : 'No attendance yet';
+        $rows .= '<a href="' . $e($page . '?' . http_build_query($keep + ['sem' => $s['id']])) . '"' . ($on ? ' aria-current="true"' : '') . '>'
+               . '<span class="term-option"><span class="term-option-name">' . $e($s['label']) . $badge . '</span>'
+               . '<span class="term-option-meta">' . $e($s['span']) . ' &middot; ' . $meta . '</span></span>'
+               . '<svg class="term-check" aria-hidden="true"><use href="#icon-check"/></svg></a>';
+    }
+    return '<details class="account-menu term-menu no-print">'
+         . '<summary class="term-trigger" aria-label="Semester: ' . $e($shown['label']) . '. Change semester">'
+         . '<svg class="term-icon" aria-hidden="true"><use href="#icon-term"/></svg>'
+         . '<span class="term-label"><span class="term-kind">' . $e($kind) . '<span class="term-sem"> Sem</span></span> <span class="term-year">' . $e($shown['year']) . '</span></span>'
+         . '<svg class="account-caret" aria-hidden="true"><use href="#icon-caret"/></svg>'
+         . '</summary>'
+         . '<div class="account-panel term-panel"><p class="term-panel-head">Semester</p>' . $rows . '</div></details>';
+}
+
+// $controls is extra HTML for the start of the right-hand controls. Every tab
+// in the nav gets the semester switcher there; the marking and account pages,
+// which are about today, do not.
 function site_header(string $title, string $current = '', string $controls = ''): void {
+    if (in_array($current, ['attendance', 'timetable', 'events', 'audit', 'exams'], true)) $controls = semester_switcher() . $controls;
     $signedIn = function_exists('auth_user') && auth_user() !== null;
     $nav = ['attendance' => ['index.php', 'chart', 'Attendance'], 'timetable' => ['rooms.php', 'rooms', 'Timetable'], 'events' => ['events.php', 'event', 'Events']];
     // Open to everyone to read; changing anything needs an account (audit.php).
@@ -116,6 +160,7 @@ try {
   <symbol id="icon-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
   <symbol id="icon-warn" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></symbol>
   <symbol id="icon-caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="icon-term" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/></symbol>
   <symbol id="icon-user" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
   <symbol id="icon-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
   <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
@@ -185,3 +230,8 @@ function page_notice(string $kind, string $text): void {
     printf('<p class="notice notice-%s"><svg aria-hidden="true"><use href="#icon-%s"/></svg><span>%s</span></p>',
         htmlspecialchars($kind), $icon, htmlspecialchars($text));
 }
+
+// Read (and remember) the semester choice now, while headers can still be
+// sent: the header that shows it is drawn after output has begun.
+require_once __DIR__ . '/semester.php';
+semester_chosen();

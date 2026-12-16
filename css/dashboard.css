@@ -1449,6 +1449,7 @@ input:focus-visible, select:focus-visible {
 .term-panel a[aria-current] { background: var(--red-tint); }
 .term-panel a[aria-current] .term-option-name { color: var(--red-ink); }
 .term-panel a[aria-current] .term-check { visibility: visible; }
+.term-now.is-next { color: var(--ink-muted); background: var(--surface); border: 1px solid var(--hairline); }
 /* On the selected row the badge would be red on red; it goes white instead. */
 .term-panel a[aria-current] .term-now { background: var(--surface-raised); }
 /* Signed in, Mark attendance joins the row: brand, five links, switcher,
@@ -2277,6 +2278,9 @@ button.tt-entry + button.tt-entry { margin-top: 6px; border-top-left-radius: 0; 
 .cal-strip.is-holiday small { color: var(--ink-muted); }
 .cal-strip.is-event { color: var(--lab-ink); background: var(--lab-tint); }
 .cal-strip-more { margin: -6px 0 14px; font-size: 13px; }
+/* A page built from this term's timetable, with another semester picked. */
+.sem-note { color: var(--red-ink); background: var(--red-tint); border: 1px solid var(--red-tint-strong); }
+.sem-note small { color: var(--ink-muted); }
 .cal-strip-more a { color: var(--red-ink); font-weight: 600; }
 .rep-doc > .cal-strip { margin: 14px 0 0; }
 .rep-off { color: var(--ink-muted); font-weight: 600; }

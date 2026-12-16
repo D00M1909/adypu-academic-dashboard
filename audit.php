@@ -160,6 +160,8 @@ $whenTabs = function (array $keep) use ($when, $e): string {
 
 $titleBits = ['Academic audit', $course['subject'] ?? ($tabs[$view] ?? ''), $school !== '' && $seesSchool && $course === null ? preg_replace('/^School of /', '', SCHOOLS[$school]['name']) : '', $when !== '' ? AUDIT_TIMING_LABEL[$when] : '', date('j M Y')];
 page_head(implode(' - ', array_filter($titleBits)), 'page-wide page-audit', 'audit');
+// Courses come from this term's timetable, so another semester has none.
+echo semester_term_only_note('The audit');
 page_notice('warn', $error);
 $done = (string) ($_GET['done'] ?? '');
 if ($error === '' && $done !== '') page_notice('ok', match ($done) {
