@@ -18,7 +18,13 @@ require_once __DIR__ . '/includes/calendar.php';
 auth_boot();
 traffic_hit('rooms');
 
-$t = timetable_read();
+// The semester picked in the header. A semester with its own timetable
+// (build.php --term) draws that one; any other falls back to the current
+// term's, under a banner saying so.
+$term = semester_shown();
+$t = timetable_read($term['id']);
+$termFallback = !$t;
+if ($termFallback) $t = timetable_read();
 $calendar = calendar_all();
 // The school picker lists only schools the timetable has classes for, in
 // SCHOOLS order. Picking one narrows the ULCs and rooms to where that school
@@ -41,7 +47,12 @@ if (!isset($schools[$school])) $school = '';
 // door wants. Most of the timetable repeats weekly, so only the weekday
 // matters to it; a dated booking (Design's) shows only in the weeks it runs.
 $tz = new DateTimeZone('Asia/Kolkata');
-$date = DateTimeImmutable::createFromFormat('!Y-m-d', (string) ($_GET['date'] ?? ''), $tz) ?: new DateTimeImmutable('today', $tz);
+// Another semester's own timetable opens on its first full week instead.
+$today = new DateTimeImmutable('today', $tz);
+if (!$termFallback && ($today->format('Y-m-d') < $term['from'] || $today->format('Y-m-d') > $term['to'])) {
+    $today = (new DateTimeImmutable($term['from'], $tz))->modify((int) (new DateTimeImmutable($term['from']))->format('N') === 1 ? 'today' : 'next monday');
+}
+$date = DateTimeImmutable::createFromFormat('!Y-m-d', (string) ($_GET['date'] ?? ''), $tz) ?: $today;
 $monday = $date->modify('monday this week');
 // Every class's lectures across every room, taken before a school is picked
 // (which hides other schools' classes), for matching attendance to lectures.
@@ -176,7 +187,7 @@ $roomParts = function (string $r): array {
 };
 
 page_head('Room timetable', 'page-wide', 'timetable');
-echo semester_term_only_note('The room timetable');
+if ($termFallback) echo semester_term_only_note('The room timetable');
 ?>
 <?php if (empty($t['rooms'])): ?>
   <section class="card tt-empty">

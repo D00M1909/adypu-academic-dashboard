@@ -78,6 +78,19 @@ assert(store_decode(file_get_contents($side))['src']['102'][0][0]['tab'] === 'A'
 assert(timetable_read()['rooms']['102'][0]['src'] === [] && timetable_read()['docs'] === []);
 @unlink($side);
 
+// Each semester reads its own file (build.php --term); one never built has none,
+// and asking for no semester, or the one rooms.php holds, is rooms.php.
+$other = dirname(TIMETABLE_FILE) . '/rooms-2030-31-even.php';
+file_put_contents($other, file_get_contents(TIMETABLE_FILE));
+assert(timetable_read('2030-31-even') == timetable_read(TIMETABLE_TERM) && timetable_read(TIMETABLE_TERM) == timetable_read());
+assert(timetable_read('2019-20-odd') === [] && timetable_file('2019-20-odd') === null && timetable_file('../x') === null);
+@unlink($other);
+$school = fn(string $c): array => timetable_schools(['blocked' => '', 'class' => $c]);
+assert($school('BBA Media & Communication Sem II') === ['film'] && $school('B.Sc Sound Engineering Sem II') === ['film']);
+assert($school('BA Journalism & Media Production Sem IV') === ['film'] && $school('B.Sc Game Art & Design Sem II') === ['film']);
+assert($school('BBA Sem II Div A') === ['mgmt'] && $school('B.Sc HHA Sem II') === ['hosp'] && $school('B.Tech First Year Div A') === ['eng']);
+assert($school('upGrad CSE (AI) Sem II Section A') === [] && $school('Novel B.Sc Clinical Research Sem II') === []);
+
 // --- ULC grouping ------------------------------------------------------------
 assert($t['buildings'] === ['All rooms' => ['001', '2', '102']], 'no buildings: one group, nothing lost');
 $b = timetable_parse(json_encode(['buildings' => ['ULC 1' => ['102', '001', 'gone'], 'Online' => [], 'Twice' => ['001']]] + $export));

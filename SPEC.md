@@ -102,8 +102,10 @@ replaces their own reading.
   rides in `?sem=` and a browser-session cookie, so it follows you between
   tabs. Report follows it like the dashboard; Events opens on a month in it;
   Exams is bounded by its dates (a past semester shows all its exams);
-  Timetable and Audit are built from this term's timetable and say so in a
-  banner on any other semester. The dashboard's holiday strip shows only
+  Timetable draws the picked semester's own timetable when one was built
+  (`timetable/rooms-<semester>.php`, `build.php --term`, schools' F-017
+  workbooks read by `convert-template.py`), else this term's under a banner;
+  Audit is this term's only and says so on any other semester. The dashboard's holiday strip shows only
   entries not yet over. Latest day / 7 / 30 days
   anchor on the semester on screen; a range from the chips or the date inputs
   belongs to the semester its last day falls in.

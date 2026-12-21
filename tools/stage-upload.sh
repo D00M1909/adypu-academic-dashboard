@@ -20,6 +20,8 @@ rm -rf "$OUT"
 if [ "${1:-}" = "--all" ]; then
   files=$(find index.php login.php mark.php admin.php account.php stats.php activity.php rooms.php report.php events.php audit.php audit-file.php exams.php source.php api includes css js img -type f)
   [ -f timetable/rooms.php ] && files="$files"$'\n'timetable/rooms.php
+  # Each other semester's timetable (build.php --term) rides along the same way.
+  for t in timetable/rooms-*.php; do [ -f "$t" ] && files="$files"$'\n'"$t"; done
 else
   # One ref, not a range: this diffs the ref against the WORKING TREE, so a file
   # edited but not yet committed still gets staged. Uploading a file the repo
@@ -34,6 +36,8 @@ else
   # timetable/rooms.php is gitignored (it carries faculty names), so neither
   # list above ever names it. It is small, so it goes up every time it exists.
   [ -f timetable/rooms.php ] && files="$files"$'\n'timetable/rooms.php
+  # Each other semester's timetable (build.php --term) rides along the same way.
+  for t in timetable/rooms-*.php; do [ -f "$t" ] && files="$files"$'\n'"$t"; done
 fi
 
 n=0
@@ -50,7 +54,7 @@ while IFS= read -r f; do
   # a local copy only for now (TIMETABLE_SOURCES in config.php), so the server
   # gets neither the switch nor the files.
   case "$f" in
-    index.php|login.php|mark.php|admin.php|account.php|stats.php|activity.php|rooms.php|report.php|events.php|audit.php|audit-file.php|exams.php|source.php|timetable/rooms.php|api/*|includes/*|css/*|js/*|img/*) ;;
+    index.php|login.php|mark.php|admin.php|account.php|stats.php|activity.php|rooms.php|report.php|events.php|audit.php|audit-file.php|exams.php|source.php|timetable/rooms.php|timetable/rooms-*.php|api/*|includes/*|css/*|js/*|img/*) ;;
     *) continue ;;
   esac
   # Server-only, and gitignored, so this should never match — but staging it

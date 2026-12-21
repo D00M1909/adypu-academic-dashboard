@@ -3,6 +3,12 @@
 // from every school's timetable.
 //
 //   C:\xampp\php\php.exe tools\timetable\build.php [source ...] > tools\timetable\data\last-build.txt
+//   C:\xampp\php\php.exe tools\timetable\build.php --term=2026-27-even > tools\timetable\data\last-build-even.txt
+//
+// --term builds another semester's timetable from every .json in
+// data/<odd|even>-<year>/ (convert-template.py writes them) into
+// timetable/rooms-<term>.php, which the room page reads when that semester is
+// picked in the header. With no --term it is the odd term 2026-27, as before.
 //
 // The sources and the hand transcriptions carry faculty names, so they live in
 // tools/timetable/data/, which is gitignored like timetable/ itself. The two
@@ -32,7 +38,15 @@
 
 $dash = dirname(__DIR__, 2);
 $data = __DIR__ . '/data';
-$sources = array_slice($argv, 1) ?: [
+$args = array_slice($argv, 1);
+$term = '';
+foreach ($args as $i => $a) if (preg_match('/^--term=(\d{4}-\d{2}-(?:odd|even))$/', $a, $m)) { $term = $m[1]; unset($args[$i]); }
+$termDir = $term === '' ? $data : "$data/" . preg_replace('/^(\d{4}-\d{2})-(odd|even)$/', '$2-$1', $term);
+if ($term !== '' && !$args) {
+    $args = glob("$termDir/*.json") ?: [];
+    if (!$args) { fwrite(STDERR, "No transcriptions in $termDir\n"); exit(1); }
+}
+$sources = array_values($args) ?: [
     "$data/sources/School of Law - Timetable 2026-27.xlsx",
     "$data/sources/School of Liberal Arts - Timetable 2026-27.xlsx",
     "$data/biotech-2026-09-29.json",
@@ -170,7 +184,10 @@ foreach ($sources as $src) {
                 $split[] = [
                     'file' => $tx['source'], 'tab' => "page {$c['page']}", 'class' => $c['class'], 'day' => $day,
                     'subj' => $subj, 'fac' => $tx['faculty'][$who] ?? $who, 'room' => $room, 'building' => $building,
-                    'slot' => slot_from($at, $at + 60), 'span' => (int) $hours, 'lab' => (bool) $lab, 'r' => 0,
+                    // A period of whole hours spans that many rows; a 1.5 hour
+                    // lab (First Year) is one cell whose label carries its end.
+                    'slot' => slot_from($at, $at + ($hours == (int) $hours ? 60 : (int) round($hours * 60))),
+                    'span' => $hours == (int) $hours ? (int) $hours : 1, 'lab' => (bool) $lab, 'r' => 0,
                     'src' => ['doc' => $doc['id'] ?? '', 'page' => (string) $c['page'], 'day' => $day, 'start' => $at,
                         'room' => $raw, 'words' => [substr((string) strrchr("|$code", '|'), 1), $name]],
                     'fix' => [],
@@ -389,7 +406,7 @@ function lecture_key(string $subj): string {
 
 // The ULCs the page offers. A booking in any other is written into the data
 // files anyway (AIDS and CSE use ULC 5), so adding one is a change here only.
-const SHOW = ['ULC 1', 'ULC 3', 'ULC 5', 'ULC 6', 'ULC 7', 'School of Design', 'Dental Building'];
+const SHOW = ['ULC 1', 'ULC 3', 'ULC 5', 'ULC 6', 'ULC 7', 'School of Design', 'Dental Building', 'School of Film & Media', 'upGrad'];
 $hidden = [];
 $bookings = array_values(array_filter($bookings, function ($b) use (&$hidden) {
     $bld = $b['building'] ?? 'ULC 1';
@@ -710,14 +727,15 @@ $export = [
     // The Dean picker's people, kept with the data rather than in the repo.
     'deans' => json_decode((string) @file_get_contents("$data/deans.json"), true)['deans'] ?? [],
     // Hours no timetable places at a time and room, added to a person's workload.
-    'extra' => json_decode((string) @file_get_contents("$data/workload-extra.json"), true)['extra'] ?? [],
+    'extra' => json_decode((string) @file_get_contents("$termDir/workload-extra.json"), true)['extra'] ?? [],
 ];
 
 $t = timetable_parse(json_encode($export));
 if (is_string($t)) { fwrite(STDERR, "$t\n"); exit(1); }
-$out = "$dash/timetable/rooms.php";
+$suffix = $term === '' ? '' : "-$term";
+$out = "$dash/timetable/rooms$suffix.php";
 // The sources go beside it in timetable/sources.php, which is never uploaded.
-if (!timetable_write_split($t, $out, "$dash/timetable/sources.php")) { fwrite(STDERR, "could not write $out\n"); exit(1); }
+if (!timetable_write_split($t, $out, "$dash/timetable/sources$suffix.php")) { fwrite(STDERR, "could not write $out\n"); exit(1); }
 
 foreach ($hidden as $bld => $n) echo "$bld: $n booking(s) not shown, the page does not offer $bld yet\n";
 echo "Repairs:\n";

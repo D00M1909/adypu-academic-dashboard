@@ -22,7 +22,7 @@ semester_shown($semester);
 $classRows = class_rows();
 $tree = aggregate_days($days, $from, $to, $classRows);
 $rows = report_rows($classRows, $tree, $days, get_attendance_faculty(), $from, $to,
-    report_due_faculty(timetable_read(), $classRows, $from, $to));
+    report_due_faculty(timetable_read($semester['id']), $classRows, $from, $to));
 $calendar = calendar_all();
 // Filed, due, or off: a class with nothing filed on a holiday owes nothing.
 foreach ($rows as $i => $r) {

@@ -21,9 +21,31 @@ defined('TIMETABLE_FILE') || define('TIMETABLE_FILE', __DIR__ . '/../timetable/r
 // file from the server twice within the hour on 13 Oct 2026. The live site has
 // the source panel off, so it never needs this file and never gets it.
 defined('TIMETABLE_SOURCES_FILE') || define('TIMETABLE_SOURCES_FILE', __DIR__ . '/../timetable/sources.php');
+// The semester timetable/rooms.php holds. Every other semester has its own
+// rooms-<id>.php beside it (build.php --term=<id>).
+const TIMETABLE_TERM = '2026-27-odd';
 
-function timetable_read(): array {
-    $raw = @file_get_contents(TIMETABLE_FILE);
+// The data file for a semester ('2026-27-even'), or null when none was built.
+// No semester means the one on now, falling back to rooms.php until its own
+// file exists, so every page that is about today keeps working.
+function timetable_file(?string $term = null): ?string {
+    $explicit = $term !== null;
+    $term ??= timetable_term_now();
+    $own = dirname(TIMETABLE_FILE) . "/rooms-$term.php";
+    if (preg_match('/^\d{4}-\d{2}-(odd|even)$/', $term) && is_file($own)) return $own;
+    return !$explicit || $term === TIMETABLE_TERM ? TIMETABLE_FILE : null;
+}
+
+function timetable_term_now(): string {
+    $y = (int) date('Y');
+    $start = (int) date('n') >= 7 ? $y : $y - 1;
+    return sprintf('%d-%02d-%s', $start, ($start + 1) % 100, (int) date('n') >= 7 ? 'odd' : 'even');
+}
+
+function timetable_read(?string $term = null): array {
+    $file = timetable_file($term);
+    if ($file === null) return [];
+    $raw = @file_get_contents($file);
     $t = $raw === false ? [] : (store_decode($raw) ?? []);
     if (!$t) return [];
     // Every entry has a 'src' and the timetable a 'docs', filled from the
@@ -31,7 +53,8 @@ function timetable_read(): array {
     $src = [];
     $calSrc = [];
     if (defined('TIMETABLE_SOURCES') && TIMETABLE_SOURCES) {
-        $s = store_decode((string) @file_get_contents(TIMETABLE_SOURCES_FILE)) ?? [];
+        $side = $file === TIMETABLE_FILE ? TIMETABLE_SOURCES_FILE : str_replace('/rooms-', '/sources-', $file);
+        $s = store_decode((string) @file_get_contents($side)) ?? [];
         $t['docs'] = $s['docs'] ?? [];
         $src = $s['src'] ?? [];
         $calSrc = $s['calendars'] ?? [];
@@ -754,6 +777,10 @@ function timetable_schools(array $e): array {
     foreach (explode(';', $e['class']) as $c) {
         $c = trim($c);
         $s = match (true) {
+            // A knowledge partner's class (upGrad, PixelPop, Novel) belongs to no school.
+            (bool) preg_match('/^(upGrad|PixelPop|Novel)\b/i', $c) => '',
+            // Film & Media's BBA, BA and B.Sc, before Management, Liberal Arts and Science.
+            (bool) preg_match('/\b(Media|Journalism|Filmmaking|Sound Engineering|Visual Effects|Game (Development|Art))\b/i', $c) => 'film',
             (bool) preg_match('/^[BM]\.\s?Tech\b/i', $c) => 'eng',
             (bool) preg_match('/^[BM]\.\s?Des\b/i', $c) => 'design',
             // Hospitality's B.Sc/M.Sc HHA, before Science claims every B.Sc.
