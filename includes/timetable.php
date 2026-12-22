@@ -61,7 +61,11 @@ function timetable_read(?string $term = null): array {
     }
     $t['docs'] ??= [];
     foreach ($t['rooms'] as $room => $entries) {
-        foreach ($entries as $i => $e) $t['rooms'][$room][$i]['src'] = $src[$room][$i] ?? $e['src'] ?? [];
+        foreach ($entries as $i => $e) {
+            // What timetable_write() leaves out to keep the file small.
+            $e += ['classes' => [$e['class']], 'lab' => false, 'blocked' => ''];
+            $t['rooms'][$room][$i] = ['src' => $src[$room][$i] ?? $e['src'] ?? []] + $e;
+        }
     }
     $t['calendars'] ??= [];
     foreach ($t['calendars'] as $i => $c) $t['calendars'][$i]['src'] = $calSrc[$i] ?? $c['src'] ?? [];
@@ -517,7 +521,13 @@ function timetable_write(array $t, string $path = TIMETABLE_FILE): bool {
     unset($head['rooms']);
     $rooms = [];
     foreach ($t['rooms'] ?? [] as $room => $entries) {
-        $lines = array_map(fn($e) => json_encode($e, $flags), $entries);
+        $lines = array_map(function ($e) use ($flags) {
+            // The usual values go without saying; timetable_read() puts them back.
+            if (($e['classes'] ?? null) === [$e['class'] ?? null]) unset($e['classes']);
+            if (($e['lab'] ?? null) === false) unset($e['lab']);
+            if (($e['blocked'] ?? null) === '') unset($e['blocked']);
+            return json_encode($e, $flags);
+        }, $entries);
         if (in_array(false, $lines, true)) return false;
         $rooms[] = json_encode((string) $room, $flags) . ": [\n" . implode(",\n", $lines) . "\n]";
     }
@@ -777,8 +787,8 @@ function timetable_schools(array $e): array {
     foreach (explode(';', $e['class']) as $c) {
         $c = trim($c);
         $s = match (true) {
-            // A knowledge partner's class (upGrad, PixelPop, Novel) belongs to no school.
-            (bool) preg_match('/^(upGrad|PixelPop|Novel)\b/i', $c) => '',
+            // A knowledge partner's class (upGrad, Sunstone, Seamedu) belongs to no school.
+            (bool) preg_match('/^(upGrad|PixelPop|Novel|Sunstone|Seamedu|Emversity)\b/i', $c) => '',
             // Film & Media's BBA, BA and B.Sc, before Management, Liberal Arts and Science.
             (bool) preg_match('/\b(Media|Journalism|Filmmaking|Sound Engineering|Visual Effects|Game (Development|Art))\b/i', $c) => 'film',
             (bool) preg_match('/^[BM]\.\s?Tech\b/i', $c) => 'eng',

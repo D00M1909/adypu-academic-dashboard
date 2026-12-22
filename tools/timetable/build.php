@@ -43,7 +43,7 @@ $term = '';
 foreach ($args as $i => $a) if (preg_match('/^--term=(\d{4}-\d{2}-(?:odd|even))$/', $a, $m)) { $term = $m[1]; unset($args[$i]); }
 $termDir = $term === '' ? $data : "$data/" . preg_replace('/^(\d{4}-\d{2})-(odd|even)$/', '$2-$1', $term);
 if ($term !== '' && !$args) {
-    $args = glob("$termDir/*.json") ?: [];
+    $args = array_filter(glob("$termDir/*.json") ?: [], fn($f) => basename($f) !== 'workload-extra.json');
     if (!$args) { fwrite(STDERR, "No transcriptions in $termDir\n"); exit(1); }
 }
 $sources = array_values($args) ?: [
@@ -84,7 +84,8 @@ const ROMAN = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI', 
 const LAW = ['BALLB' => 'BA LLB', 'BBALLB' => 'BBA LLB', 'LLB' => 'LLB'];
 const SOLA = ['psy' => 'Psychology', 'eco' => 'Economics', 'pir' => 'Politics & IR', 'ir' => 'Politics & IR', 'eng' => 'English'];
 const SOLA_MA = ['ma counselling' => 'MA Counselling Psychology', 'ma indus' => 'MA Industrial Psychology', 'ma ir' => 'MA Politics & IR'];
-// Two spellings of one first name, {"typed": "kept"} in lower case. Faculty
+// Two spellings of one first name, or of one full name without its title,
+// {"typed": "kept"} in lower case. Faculty
 // names, so kept with the data rather than in this file.
 define('FIRST_NAME', json_decode((string) @file_get_contents("$data/name-spellings.json"), true) ?: []);
 
@@ -143,7 +144,7 @@ function is_room(string $s): bool {
 // schools each have a teacher with the same first name and different surnames.
 function person_key(string $name): string {
     $bare = strtolower(trim(preg_replace('/^(dr|prof|mr|mrs|ms)\.?\s*/i', '', trim($name))));
-    $words = preg_split('/\s+/', $bare);
+    $words = preg_split('/\s+/', FIRST_NAME[$bare] ?? $bare);
     $words[0] = FIRST_NAME[$words[0]] ?? $words[0];
     return implode(' ', $words);
 }
@@ -176,7 +177,7 @@ foreach ($sources as $src) {
                 [$h, $m] = array_map('intval', explode('.', $start));
                 $at = ($h < 8 ? $h + 12 : $h) * 60 + $m;
                 $name = $tx['subjects'][$code] ?? $code;
-                $subj = $name . ($lab && !preg_match('/\blab$/i', $name) ? ' Lab' : '') . ($extra !== '' ? " ($extra)" : '');
+                $subj = $name . ($lab && !preg_match('/\b(lab|laboratory)$/i', $name) ? ' Lab' : '') . ($extra !== '' ? " ($extra)" : '');
                 // The file's own building, unless a room names another ("ULC 1 306").
                 $building = $tx['building'] ?? 'ULC 1';
                 $raw = $room;
@@ -406,7 +407,7 @@ function lecture_key(string $subj): string {
 
 // The ULCs the page offers. A booking in any other is written into the data
 // files anyway (AIDS and CSE use ULC 5), so adding one is a change here only.
-const SHOW = ['ULC 1', 'ULC 3', 'ULC 5', 'ULC 6', 'ULC 7', 'School of Design', 'Dental Building', 'School of Film & Media', 'upGrad'];
+const SHOW = ['ULC 1', 'ULC 3', 'ULC 5', 'ULC 6', 'ULC 7', 'School of Design', 'Dental Building', 'School of Film & Media', 'upGrad', 'Seamedu', 'Sunstone'];
 $hidden = [];
 $bookings = array_values(array_filter($bookings, function ($b) use (&$hidden) {
     $bld = $b['building'] ?? 'ULC 1';
@@ -704,6 +705,10 @@ foreach ($rooms as $room => $list) {
     }
 }
 
+// A roomless class can keep hours no room does; the page only knows slots listed here.
+$extra = json_decode((string) @file_get_contents("$termDir/workload-extra.json"), true)['extra'] ?? [];
+foreach ($extra as $x) foreach ($x['slots'] as $s) if ($at = slot_of($s[1])) $slots[$at[0]] ??= [$at[1], $at[2]];
+
 uasort($slots, fn($x, $y) => $x <=> $y);
 $export = [
     'format' => TIMETABLE_FORMAT,
@@ -727,7 +732,7 @@ $export = [
     // The Dean picker's people, kept with the data rather than in the repo.
     'deans' => json_decode((string) @file_get_contents("$data/deans.json"), true)['deans'] ?? [],
     // Hours no timetable places at a time and room, added to a person's workload.
-    'extra' => json_decode((string) @file_get_contents("$termDir/workload-extra.json"), true)['extra'] ?? [],
+    'extra' => $extra,
 ];
 
 $t = timetable_parse(json_encode($export));

@@ -65,6 +65,10 @@ assert(str_starts_with(file_get_contents(TIMETABLE_FILE), STORE_GUARD), 'faculty
 assert(timetable_read() == $t, 'reads back exactly what was written');
 assert(timetable_read()['rooms']['001'][0]['blocked'] === 'BBA Seminar');
 
+// The usual values are left out of the file to keep it small, and come back.
+assert(!str_contains(file_get_contents(TIMETABLE_FILE), '"blocked":""') && !str_contains(file_get_contents(TIMETABLE_FILE), '"lab":false'));
+foreach (timetable_read()['rooms'] as $list) foreach ($list as $b) assert(isset($b['classes'], $b['lab'], $b['blocked']));
+
 // The split write: the server's file carries no sources at all; they go to the
 // side file, read back only where TIMETABLE_SOURCES is on (off in this test).
 $withSrc = $t;
@@ -90,6 +94,7 @@ assert($school('BBA Media & Communication Sem II') === ['film'] && $school('B.Sc
 assert($school('BA Journalism & Media Production Sem IV') === ['film'] && $school('B.Sc Game Art & Design Sem II') === ['film']);
 assert($school('BBA Sem II Div A') === ['mgmt'] && $school('B.Sc HHA Sem II') === ['hosp'] && $school('B.Tech First Year Div A') === ['eng']);
 assert($school('upGrad CSE (AI) Sem II Section A') === [] && $school('Novel B.Sc Clinical Research Sem II') === []);
+assert($school('Sunstone MBA Sem II') === [] && $school('Seamedu B.Tech AI&DS Sem IV') === [] && $school('Emversity CVT Sem II') === []);
 
 // --- ULC grouping ------------------------------------------------------------
 assert($t['buildings'] === ['All rooms' => ['001', '2', '102']], 'no buildings: one group, nothing lost');
