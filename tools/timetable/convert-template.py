@@ -27,7 +27,7 @@ readers at the bottom (read_law, read_sections).
 
 Faculty names stay in the output, which lives under the gitignored data folder.
 """
-import datetime, json, os, re, sys
+import datetime, difflib, json, os, re, sys
 
 import openpyxl
 
@@ -39,7 +39,7 @@ SKIP = re.compile(r'lunch|break|placement|library|mini project|activity|club|tra
 # Rooms that are not a room.
 NO_ROOM = re.compile(r'^(online.*|tb[ad]|field|activity hour|studio session|respective classes|lab|\(?ulc-?\s*\d\)?|ulc\s*\d)$', re.I)
 NOT_A_TEACHER = re.compile(r'^(visiting|new faculty|nf|tba|)$', re.I)
-NOBODY = re.compile(r'^((new )?visiting( faculty)?|spcr( team)?|mr\. ip|new faculty\s*\d*|nf\s*\d*|tba|tbh.*|to be allotted|na|)$', re.I)
+NOBODY = re.compile(r'^((new )?visi(ti)?ng( faculty)?|spcr( team)?|mr\. ip|new faculty\s*\d*|nf\s*\d*|tba|tbh.*|to be allotted|l&t.*|na|)$', re.I)
 
 
 def tidy(v):
@@ -273,6 +273,24 @@ def cell_emversity(raw, people, courses):
     return [] if re.match(r'^(VR\b|class ?test|mentor|discussion|assesment)', text, re.I) else [(text, [], '', '')]
 
 
+def cell_civil(raw, people, courses):
+    """"S1-CT (AV) S2-FM (KK) S3-GT (RS)": three batches at once in one lab, by
+    the lecture's abbreviation. L&T's sessions are online, by nobody of ours."""
+    text = tidy(raw)
+    if 'L&T' in text: return []
+    out = []
+    for batch, subj, who in re.findall(r'(?:\b([ST]\d)\s*-\s*)?([A-Z][\w -]*?)\s*\((\w+)\)', text):
+        if batch.startswith('S') and key(subj + ' LAB') in courses: subj += ' LAB'
+        out.append((subj, [] if who == 'VF' else [who], '', f'Batch {batch}' if batch else ''))
+    return [(*x[:3], '') for x in out] if len(out) > 1 else out
+
+
+def room_civil(r):
+    # "ULC6, Wing C- 14": C wing is ULC 7, whose rooms have three digits.
+    m = re.match(r'^ULC6, Wing C-\s*(\d+)$', r)
+    return f'ULC 7 {int(m[1]):03d}' if m else re.sub(r'^ULC\s*(\d)-', r'ULC \1 ', r)
+
+
 def label_cse(tab, meta):
     year, prog, div = tab.split()
     return f"B.Tech {prog} Sem {'IV' if year == 'SY' else 'VI'} Div {div}"
@@ -344,6 +362,9 @@ FILES = {
     'mechanical': (r'^Mechanical Robitics', 'ULC 1', True, room_plain, label_mech,
                    {'tabs': r'(ME|RA)[IV]+', 'cell': cell_mech, 'by': 'course', 'hours': True,
                     'also': {'FAS': 'FAM', 'EEEM': 'EDEM', 'DM': 'DMI', 'QE': 'QE-OP'}}),
+    'civil': (r'^Civil Department Time Table', 'ULC 1', False, room_civil,
+              lambda t, m: f"B.Tech Civil Sem {'IV' if t == 'SE' else 'VI'} ({t}-A)",
+              {'tabs': 'SE|TE', 'cell': cell_civil, 'split': True, 'hours': True}),
     **{f'aero-{n}': (rf'^Timetable-{n}\w+ Year EVEN', *AERO_CONF) for n in range(1, 5)},
     # The per-semester copies beside this one hold the same grids.
     'sunstone-csit': (r'^Timetable_Even_Sem_2026-27\.xlsx$', 'Sunstone', False, room_plain, label_csit,
@@ -505,8 +526,9 @@ def read_tab(ws, conf, notes, tag, spell={}, everyone={}):
             covered = [t for t in order if i <= t <= last] or [i]
             start, end = times[i][0], times[covered[-1]][1]
             room = ''
-            if i in room_row and room_row[i] > last:
-                rr = room_row[i]
+            under = room_row.get(covered[-1], 0)
+            if under > last:
+                rr = under
                 room = rows[rr][j] if j < len(rows[rr]) else ''
             prev = periods[-1] if periods else None
             if prev and prev[0] == day and prev[3] == text and prev[4] == room and prev[2] == start:
@@ -741,6 +763,251 @@ def read_weeks(ws, label, notes):
 
 OTHERS.update({f'nxtwave-{n}': (rf'^BTech_Sem{n}_Timetable', 'NxtWave', lambda wb, notes, n=n:
                                 [read_weeks(ws, f'Sem {roman(n)}', notes) for ws in wb if ws.title.startswith('BTech ')]) for n in (2, 4)})
+
+
+def join(runs):
+    """[start, end, *what] in time order, the same thing hour after hour made one."""
+    out = []
+    for r in sorted(runs, key=lambda r: r[0]):
+        last = next((o for o in reversed(out) if o[2:] == r[2:] and o[1] == r[0]), None)
+        if last: last[1] = r[1]
+        else: out.append(list(r))
+    return out
+
+
+def entry(day, a, b, name, room, who, note=''):
+    hours = round((b - a) / 60, 2)
+    return [day, clock(a), int(hours) if hours == int(hours) else hours, name, room, who, name.endswith(' Lab'), note]
+
+
+def grid(ws):
+    """A template tab read plainly: day columns, and each time row with its room row."""
+    rows = [[re.sub(r'^(\d+)\.0$', r'\1', tidy(c.value)) for c in r] for r in ws.iter_rows()]
+    hdr = next(i for i, r in enumerate(rows) if r[0] == 'Time / Day')
+    days = {j: d for j, d in enumerate(rows[hdr]) if d in DAYS}
+    times = [(minutes(m[1], m[2].zfill(2)), minutes(m[3], m[4]), i) for i in range(hdr + 1, len(rows))
+             if (m := re.match(r'^(\d+)[.:](\d\d)\s*to\s*(\d+)[.:](\d\d)$', rows[i][0]))]
+    return rows, days, times
+
+
+def read_newton(ws, notes):
+    """Newton: batches side by side in a cell, each with its initials, its batch and
+    sometimes its clock ("DSA Lab (AS, AY) [Infinity] 11:00-13:00"), over a room each
+    ("303 / 304"). Repeated in every hour it covers. "[All divisions]" is one class
+    written on every division's tab; the build joins those."""
+    rows, days, times = grid(ws)
+    head = next(i for i, r in enumerate(rows) if r[0] == 'Course Code')
+    courses, people = {}, {}
+    for r in rows[head + 1:]:
+        if r[0].startswith('Prepared'): break
+        if not r[1]: continue
+        who = [x.strip() for x in r[4].split(',')]
+        courses[r[1]] = (r[2] + (' Lab' if r[1].endswith('Lab') else ''), ' / '.join(who))
+        people.update(zip([x.strip() for x in r[6].split(',')], who))
+    part = re.compile(r'((?:[A-Z][\w/]*[ /]?)+?\d?(?: ?\(Quant\))? (?:Lec|Lab)|TE)\b\s*(?:\(([^)]*)\))?\s*(?:\[([^\]]*)\])?\s*(?:(\d\d):(\d\d)-(\d\d):(\d\d))?')
+    entries = []
+    for j, day in days.items():
+        runs, before = [], {}
+        for a, b, i in times:
+            text = rows[i][j]
+            if not text or SKIP.search(text): continue
+            got = [m for m in part.finditer(text)]
+            if tidy(part.sub('', text)) or not got: notes.append(f'newton {ws.title} {day} {clock(a)}: "{text}" not read'); continue
+            rooms = [x.strip() for x in rows[i + 1][j].split('/') if x.strip()]
+            for n, m in enumerate(got):
+                name, who = courses.get(m[1].strip()) or next((v for k, v in courses.items() if key(k) == key(m[1])), (m[1], ''))
+                who = ' / '.join(people[x.strip()] for x in m[2].split(',') if x.strip() in people) if m[2] else who
+                room = rooms[n] if len(rooms) == len(got) else before.get((m[1], m[3]), rooms[0] if len(rooms) == 1 else '')
+                before[(m[1], m[3])] = room
+                said = tuple(int(x) for x in m.groups()[3:]) if m[4] else None
+                runs.append([a, b, name, room, who, '' if (m[3] or '') == 'All divisions' else m[3] or '',
+                             (said[0] * 60 + said[1], said[2] * 60 + said[3]) if said else None])
+        runs = join(runs)
+        for r in runs:
+            a, b, name, room, who, batch, said = r
+            if said and said != (a, b):
+                # The clock in the cell only trims the hours it is drawn in: where it
+                # runs past them, another class is in that room then.
+                inside = a <= said[0] and said[1] <= b
+                notes.append(f'newton {ws.title} {day} {clock(a)} to {clock(b)}: {name} says {clock(said[0])} to {clock(said[1])}, ' + ('used' if inside else 'grid kept'))
+                if inside: a, b = said
+            if not room: notes.append(f'newton {ws.title} {day} {clock(a)}: {name} has no room, left out'); continue
+            entries.append(entry(day, a, b, name, room, who, batch))
+    sem, div = re.match(r'^Sem (\d)-(\w)$', ws.title).groups()
+    return {'class': f'Newton B.Tech CSE (AI&ML) Sem {roman(sem)} Div {div}', 'page': ws.title, 'entries': entries, 'loose': []}
+
+
+VELOCES = {'SEM_II': 'Sem II', 'SEM_4_CFI': 'CFIS Sem IV', 'SEM_4_VAR': 'VAR Sem IV', 'SEM_6_CFI': 'CFIS Sem VI', 'SEM_6_VAR': 'VAR Sem VI'}
+
+
+def read_veloces(wb, notes):
+    """Veloces: 50 minute periods, the room at the end of the cell ("[C.R-1]",
+    "Computer Lab"), and a course list with no initials that spells its own
+    courses another way. Saturday is not drawn, like everyone's."""
+    out = []
+    for ws in wb:
+        if tidy(ws.title) not in VELOCES: continue
+        rows, days, times = grid(ws)
+        top = next(i for i, r in enumerate(rows) if 'Course Name' in r)
+        spell = lambda s: tidy(re.sub(r'(?<=[a-z])Lab$', ' Lab', s).replace('Developmemnt', 'Development').replace('Interatcion', 'Interaction')
+                               .replace('Introdcution', 'Introduction').replace('Enterprice', 'Enterprise').replace('Technonogy', 'Technology').replace('AR app development', 'AR App Development'))
+        who = {spell(r[1]): '' if NOBODY.match(re.sub(r'\s*-\s*', ' ', r[3])) else r[3] for r in rows[top + 1:] if r[1] and r[3] and not r[3].startswith('Name')}
+        def teacher(subj):
+            same = {key(k): v for k, v in who.items() if k.endswith('Lab') == subj.endswith('Lab')}
+            hit = difflib.get_close_matches(key(subj), same, 1, .6) or difflib.get_close_matches(key(subj), other := {key(k): v for k, v in who.items()}, 1, .6)
+            if not hit: notes.append(f'veloces {ws.title}: "{subj}" is not in the course list')
+            return (same | {k: v for k, v in ((key(k), v) for k, v in who.items()) if k not in same}).get(hit[0], '') if hit else ''
+        entries, loose = [], []
+        for j, day in days.items():
+            runs = []
+            for a, b, i in times:
+                text = rows[i][j]
+                if not text or SKIP.search(text) or 'Activities' in text: continue
+                m = re.match(r'^(.*?)\s*\[?(C\.R-\d|Comp(?:uter)? Lab|AR/VR Lab)\]?$', text)
+                subj = spell(m[1] if m else text)
+                runs.append([a, b, subj, (m[2].replace('Comp Lab', 'Computer Lab') if m else '')])
+            for a, b, subj, room in join(runs):
+                e = entry(day, a, b, subj, room, teacher(subj))
+                if room: entries.append(e)
+                elif e[5]: loose.append(e)
+        out.append({'class': 'Veloces B.Tech CSE ' + VELOCES[tidy(ws.title)], 'page': ws.title, 'entries': entries, 'loose': loose})
+    # VAR and CFIS sit some classes together, and one tab may not have the teacher yet.
+    named = {(e[0], e[1], e[3], e[4]): e[5] for c in out for e in c['entries'] if e[5]}
+    for c in out:
+        for e in c['entries']: e[5] = e[5] or named.get((e[0], e[1], e[3], e[4]), '')
+    return out
+
+
+# The School of Design's sheets: a semester calendar per class, one subject a day.
+DESIGN = [(r'^2026-2027_Even Sem Timetable_UX', 'UI/UX Design'), (r'^[BM]\.Des Transportation Design_Even', 'Transportation Design'),
+          (r'^FD Even Sem', 'Fashion Design'), (r'^PD Timetable Even', 'Product Design'), (r'^VCD_ALL', 'Visual Communication Design'),
+          (r'^PGDM_Even', 'PGDM')]
+# Days the class is not in a room: holidays, events, exams, visits, internships.
+AWAY = re.compile(r'commencement|convocation|covocation|republic|jayanti|fitr|^holi$|gudi padwa|end term|summer|sumbit|intern|'
+                  r'^iv$|review|fashion week|^lfw$|showcase|nocc', re.I)
+# Taught to every course at once, in a room the class's own week may not mean.
+TOGETHER = re.compile(r'IDS|Minor|Modern Art|Circular|Open elective|Future Tech', re.I)
+NO_LEAD = re.compile(r'faculty|faculties|coordinators|^tbd$|^sol$|^vf$', re.I)
+
+
+def design_rooms(text):
+    """"108203" is 108 and 203; "OO5" is 005; VCD's own classroom is 301."""
+    text = re.sub(r'\.0$', '', text).replace('O', '0').replace('o', '0') if re.match(r'^[Oo]{2}\d$', text) else re.sub(r'\.0$', '', text)
+    text = {'VC Classroom': '301', '107': '107 (Cintiq Lab)'}.get(text, text)
+    if re.fullmatch(r'[\d, ]+', text): return tuple(re.findall(r'\d{3}', text))
+    return (text,) if text else ()
+
+
+def read_design(ws, prog, names, notes):
+    """The sheet gives a teacher and a room per week, and a week can change
+    subject on any day: the week's own are taken when it has one subject, else
+    each subject's from the course list and its other weeks. A calendar keeps one
+    set of rooms, so a class that moves comes out as one calendar per room."""
+    G = lambda r, c: tidy(ws.cell(r, c).value)
+    under = {}
+    for m in ws.merged_cells.ranges:
+        for r in range(m.min_row + 1, m.max_row + 1): under[(r, m.min_col)] = m.min_row
+    top = next(r for r in range(1, ws.max_row + 1) if G(r, 2) == 'Course' or G(r, 1) == 'Course')
+    cc = 2 if G(top, 2) == 'Course' else 1
+    lead_c = next(c for c in range(1, ws.max_column + 1) if G(top, c) == 'Course Lead')
+    team_c = next(c for c in range(1, ws.max_column + 1) if G(top, c) == 'Course Team')
+
+    def people(text):
+        out = []
+        for w in re.split(r'\s*[/,]\s*', re.sub(r'\([^)]*\)', '', text)):
+            w = tidy(w)
+            if w and not NO_LEAD.search(w): out.append(names.get(w, w))
+        return ' / '.join(dict.fromkeys(out))
+
+    courses = []   # (name, short form, lead)
+    for r in range(top + 1, ws.max_row + 1):
+        name = re.sub(r'^[A-Z]{1,3}\d{3,4}[A-Z]?\s*-\s*', '', G(r, cc))
+        if name.startswith('Prepared'): break
+        if not name: continue
+        short = re.search(r'\(([A-Z0-9][A-Z0-9-]*I*)\)$|\s(PDP)$', name)
+        courses.append((tidy(re.sub(r'\s*\([A-Z0-9][A-Z0-9-]*I*\)$|\s*PDP$|\(common for all\)', '', name, flags=re.I)),
+                        (short[1] or short[2]) if short else '', people(G(r, lead_c)) or people(G(r, team_c))))
+    norm = lambda s: re.sub(r'[^a-z0-9]', '', s.lower().replace('&', 'and').replace('colour', 'color').replace('emerging tech', 'emerging technology')
+                            .replace('emerging technologynology', 'emerging technology').replace('intro to', 'introduction to').replace('technologies', 'technology').replace('rights', 'right'))
+
+    def course(text):
+        text = re.sub(r'^[A-Z]{1,2}\d{3,4}[A-Z]?\s+|\s*\(common for all\)', '', text)
+        hit = next((c for c in courses if c[1] and c[1] == text), None)
+        if not hit and re.match(r'^(IDS-\d|Minor Subject)', text): hit = next((c for c in courses if re.match(r'^(IDS|Minor Subject)', c[0])), None)
+        if not hit:
+            n = norm(text)
+            hit = next((c for c in courses if n in norm(c[0]) or norm(c[0]) in n), None) \
+                or next((c for k in difflib.get_close_matches(n, [norm(c[0]) for c in courses], 1, .7) for c in courses if norm(c[0]) == k), None)
+        if text in ('Portfolio', 'Minor Subject', 'Open elective') or not hit: name = text
+        elif re.match(r'^(IDS|CMF)', hit[0]): name = 'IDS / CMF' + (' / EBD' if 'EBD' in hit[0] else '') + ' (Minor)'
+        else: name = hit[0]
+        if name.startswith('Intellectual Property Right'): return 'Intellectual Property Rights', names.get('IPR', '')
+        return name[:1].upper() + name[1:], hit[2] if hit else ''
+
+    weeks = []     # (the Monday, {(day, session): subject}, teacher, [morning room, afternoon room if another])
+    for r in range(8, top):
+        if G(r, 4) != 'Mor.' or not re.match(r'^\d+(\.0)?$', G(r, 2)): continue
+        monday = datetime.date(2027, 1, 4) + datetime.timedelta(7 * (int(float(G(r, 2))) - 1))
+        if monday > datetime.date(2027, 5, 3): break
+        if G(r, 5) and int(float(G(r, 5))) != monday.day: notes.append(f'design {ws.title}: week {G(r, 2)} says the {G(r, 5)}, not the {monday.day}')
+        cells = {}
+        for d in range(5):
+            m = G(r, 6 + 2 * d)
+            a = m if under.get((r + 1, 6 + 2 * d)) == r else G(r + 1, 6 + 2 * d)
+            for n, text in enumerate((m, a)):
+                if AWAY.search(text) and 'exam' in text.lower(): d = 9
+                if text and not AWAY.search(text) and monday + datetime.timedelta(d) < datetime.date(2027, 5, 4): cells[(d, n)] = text
+        rooms = [G(r, 18), '' if (r + 1, 18) in under else G(r + 1, 18)]
+        weeks.append((monday, cells, people(G(r, 17)), rooms))
+    # Where a subject usually is: from the weeks with nothing else in them.
+    usual, by = {}, {}
+    for _, cells, who, rooms in weeks:
+        for n in (0, 1):
+            seen = {course(t)[0] for (d, m), t in cells.items() if m == n and not t.startswith('Intellectual')}
+            if len(seen) != 1: continue
+            if design_rooms(rooms[n]): usual.setdefault(*seen, []).append(design_rooms(rooms[n]))
+            if who and not n: by.setdefault(*seen, []).append(who)
+    usual = {k: max(v, key=v.count) for k, v in usual.items()}
+    by = {k: max(v, key=v.count) for k, v in by.items()}
+
+    level = 'M.Des' if re.match(r'^M', ws.title) else 'B.Des'
+    sem = re.search(r'(\d)', ws.title)[1]
+    label = 'PGDM (Design) Sem II' if prog == 'PGDM' else f'{level} {prog} Sem {roman(sem)}'
+    cals, lost = {}, {}
+    for monday, cells, who, rooms in weeks:
+        mor = {course(t)[0] for (d, n), t in cells.items() if n == 0 and not t.startswith('Intellectual')}
+        for (d, n), text in cells.items():
+            name, lead = course(text)
+            alone = mor == {name}
+            fac = who if alone and who else by.get(name) or lead or (who if name in mor else '')
+            here = design_rooms(rooms[n]) if rooms[n] and n else design_rooms(rooms[0])
+            if name != 'Intellectual Property Rights' and (not alone or not here): here = usual.get(name) or (() if TOGETHER.match(name) else here)
+            if not here: lost[name] = lost.get(name, 0) + 1; continue
+            c = cals.setdefault(here, {'class': label, 'page': ws.title, 'rooms': list(here), 'sessions': [['9.30', 3], ['1.00', 3]],
+                                       'subjects': [], 'dates': {}, 'cells': {}})
+            if [name, fac] not in c['subjects']: c['subjects'].append([name, fac])
+            c['dates'].setdefault((monday + datetime.timedelta(d)).isoformat(), [-1, -1])[n] = c['subjects'].index([name, fac])
+    for name, n in lost.items(): notes.append(f'design {label}: {name} has no room on this sheet ({n} half days), left out')
+    return list(cals.values())
+
+
+def design_names(wb):
+    path = os.path.join(sys.argv[2], '..', 'design-names.json')
+    return json.load(open(path, encoding='utf-8')) if os.path.exists(path) else {}
+
+
+OTHERS.update({
+    'newton': (r'^Time Table Even Term .*\(NST\)', 'Newton', lambda wb, notes: [read_newton(ws, notes) for ws in wb]),
+    'veloces': (r'^Time table format_SEM_II', 'Veloces', read_veloces),
+    **{'design-' + re.sub(r'\W+', '-', prog.lower() + ('-mdes' if level == 'M' else '')): (
+        pat.replace('[BM]', level), 'School of Design',
+        lambda wb, notes, prog=prog: [c for ws in wb if re.search(r'sem', ws.title, re.I) and G4(ws) for c in read_design(ws, prog, design_names(wb), notes)])
+       for pat, prog in DESIGN for level in ('BM' if '[BM]' in pat else 'B')},
+})
+
+
+def G4(ws):
+    return any(tidy(ws.cell(r, 4).value) == 'Mor.' for r in range(8, 13))
 
 
 def main(src, out):

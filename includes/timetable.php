@@ -809,11 +809,11 @@ function timetable_schools(array $e): array {
         $c = trim($c);
         $s = match (true) {
             // A knowledge partner's class (upGrad, Sunstone, Aero) belongs to no school.
-            (bool) preg_match('/^(upGrad|PixelPop|Novel|Sunstone|Seamedu|Emversity|Aero|NxtWave|Flyglam)\b/i', $c) => '',
+            (bool) preg_match('/^(upGrad|PixelPop|Novel|Sunstone|Seamedu|Emversity|Aero|NxtWave|Flyglam|Newton|Veloces)\b/i', $c) => '',
             // Film & Media's BBA, BA and B.Sc, before Management, Liberal Arts and Science.
             (bool) preg_match('/\b(Media|Journalism|Filmmaking|Sound Engineering|Visual Effects|Game (Development|Art))\b/i', $c) => 'film',
             (bool) preg_match('/^[BM]\.\s?Tech\b/i', $c) => 'eng',
-            (bool) preg_match('/^[BM]\.\s?Des\b/i', $c) => 'design',
+            (bool) preg_match('/^([BM]\.\s?Des|PGDM \(Design\))/i', $c) => 'design',
             // Hospitality's B.Sc/M.Sc HHA, before Science claims every B.Sc.
             (bool) preg_match('/^[BM]\.\s?Sc HHA\b/i', $c) => 'hosp',
             (bool) preg_match('/^[BM]\.\s?Sc\b/i', $c) => 'science',
