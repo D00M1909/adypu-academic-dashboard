@@ -407,7 +407,7 @@ function lecture_key(string $subj): string {
 
 // The ULCs the page offers. A booking in any other is written into the data
 // files anyway (AIDS and CSE use ULC 5), so adding one is a change here only.
-const SHOW = ['ULC 1', 'ULC 3', 'ULC 5', 'ULC 6', 'ULC 7', 'School of Design', 'Dental Building', 'School of Film & Media', 'upGrad', 'Seamedu', 'Sunstone'];
+const SHOW = ['ULC 1', 'ULC 3', 'ULC 5', 'ULC 6', 'ULC 7', 'School of Design', 'Dental Building', 'School of Film & Media', 'upGrad', 'Seamedu', 'Sunstone', 'Aerospace', 'Emversity', 'NxtWave'];
 $hidden = [];
 $bookings = array_values(array_filter($bookings, function ($b) use (&$hidden) {
     $bld = $b['building'] ?? 'ULC 1';
@@ -640,14 +640,16 @@ foreach ($blocks as $k) {
 $calOut = [];
 foreach ($calendars as $c) {
     $sessions = [];
-    foreach ($c['sessions'] as [$start, $span]) {
+    foreach ($c['sessions'] as $s) {
+        // Whole hours, unless the sheet's periods are not (NxtWave's 50 minutes).
+        [$start, $span, $len] = $s + [2 => 60];
         [$h, $m] = array_map('intval', explode('.', $start));
         $at = ($h < 8 ? $h + 12 : $h) * 60 + $m;
         for ($i = 0; $i < $span; $i++) {
-            [$l, $x, $y] = slot_from($at + 60 * $i, $at + 60 * ($i + 1));
+            [$l, $x, $y] = slot_from($at + $len * $i, $at + $len * ($i + 1));
             $slots[$l] = [$x, $y];
         }
-        $sessions[] = [slot_from($at, $at + 60)[0], (int) $span];
+        $sessions[] = [slot_from($at, $at + $len)[0], (int) $span];
     }
     foreach ($c['rooms'] as $room) {
         if (isset($inBuilding[$room]) && $inBuilding[$room] !== $c['building']) {
@@ -697,8 +699,8 @@ foreach ($rooms as $room => $list) {
             if ($e['day'] !== $f['day']) continue;
             [$a1, $z1] = $slots[$e['time']];
             [$a2, $z2] = $slots[$f['time']];
-            $z1 = max($z1, $a1 + 60 * $e['span']);
-            $z2 = max($z2, $a2 + 60 * $f['span']);
+            if ($e['span'] > 1) $z1 = max($z1, $a1 + 60 * $e['span']);
+            if ($f['span'] > 1) $z2 = max($z2, $a2 + 60 * $f['span']);
             $who = fn($x) => $x['blocked'] !== '' ? "booked by {$x['blocked']} {$x['time']}" : "{$x['class']} {$x['time']} ({$x['code']})";
             if ($a1 < $z2 && $a2 < $z1) $clashes[] = "room $room {$e['day']}: " . $who($e) . ' and ' . $who($f);
         }

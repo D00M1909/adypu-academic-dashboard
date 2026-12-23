@@ -95,6 +95,7 @@ assert($school('BA Journalism & Media Production Sem IV') === ['film'] && $schoo
 assert($school('BBA Sem II Div A') === ['mgmt'] && $school('B.Sc HHA Sem II') === ['hosp'] && $school('B.Tech First Year Div A') === ['eng']);
 assert($school('upGrad CSE (AI) Sem II Section A') === [] && $school('Novel B.Sc Clinical Research Sem II') === []);
 assert($school('Sunstone MBA Sem II') === [] && $school('Seamedu B.Tech AI&DS Sem IV') === [] && $school('Emversity CVT Sem II') === []);
+assert($school('Aero B.Tech Avionics Sem VI') === [] && $school('NxtWave B.Tech CSE (DS) Sem II S001') === []);
 
 // --- ULC grouping ------------------------------------------------------------
 assert($t['buildings'] === ['All rooms' => ['001', '2', '102']], 'no buildings: one group, nothing lost');

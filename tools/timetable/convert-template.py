@@ -39,7 +39,7 @@ SKIP = re.compile(r'lunch|break|placement|library|mini project|activity|club|tra
 # Rooms that are not a room.
 NO_ROOM = re.compile(r'^(online.*|tba|field|activity hour|studio session|respective classes|lab|\(?ulc-?\s*\d\)?|ulc\s*\d)$', re.I)
 NOT_A_TEACHER = re.compile(r'^(visiting|new faculty|nf|tba|)$', re.I)
-NOBODY = re.compile(r'^((new )?visiting( faculty)?|new faculty\s*\d*|nf\s*\d*|tba|tbh.*|to be allotted|na|)$', re.I)
+NOBODY = re.compile(r'^((new )?visiting( faculty)?|spcr( team)?|mr\. ip|new faculty\s*\d*|nf\s*\d*|tba|tbh.*|to be allotted|na|)$', re.I)
 
 
 def tidy(v):
@@ -235,10 +235,81 @@ def label_sunstone_mba(tab, meta):
     return f'Sunstone {prog} Sem {sem}' + (f' {spec[1]}' if prog == 'BBA' else '')
 
 
+def cell_cse(raw, people, courses):
+    # "DBMS Lab(MA)"; "PR(SPCR)" is on half the course lists only.
+    m = re.match(r'^(.*?)\s*\(([^()]*)\)$', tidy(raw))
+    if not m: return [(tidy(raw), [], '', '')] if 'MDMC' in raw else []
+    return [('Placement Readiness & Career Skills' if m[1] == 'PR' else m[1], [m[2]], '', '')]
+
+
+def cell_mech(raw, people, courses):
+    """Subject and room on their own lines ("FM(SAS)", "ULC1 503"); a lab hour is
+    a line per batch ("FM LAB B1", "TOMLAB B2") and names no room."""
+    lines = [tidy(x) for x in raw.split('\n') if tidy(x)]
+    room = lines.pop() if re.match(r'^ULC', lines[-1]) else ''
+    room = 'Computer Lab' if 'COMP LAB' in room else re.sub(r'^ULC\s*(\d)', r'ULC \1', room)
+    out = []
+    for x in lines:
+        if x in ('PROJECT', 'INTERNSHIP'): continue
+        batch = re.findall(r'\bB(\d)', x)
+        who = re.findall(r'\((\w+)\)', x)
+        lab = re.search(r'LAB\b|\bPR\b', x)
+        subj = tidy(re.sub(r'\([^)]*\)|&|\bB\d|LAB\b|\bPR\b|\bMDMC\b|-\s*OP\b|-\s*(?=MDMC)', ' ', x)).strip(' -')
+        out.append((subj + (' Lab' if lab else ''), who, room, 'Batch ' + ' and '.join(batch) if batch else ''))
+    return out
+
+
+def cell_aero(raw, people, courses):
+    # Options side by side, "SS (PB)/IDA (AP) / EMUAV (KV)", some with no one named yet: "EHAT ()".
+    full = {'LIC': 'Linear Integrated Circuits', 'BCPS': 'Basic Combat Platform Structure',
+            'EMUAV': 'Engineering Materials for Unmanned Aerial Vehicles'}
+    parts = [one(p, people) for p in tidy(raw).split('/')]
+    return [(full.get(p[0], p[0]), *p[1:]) for p in parts if not re.match(r'^(PS - II|Assignment)', p[0])]
+
+
+def cell_emversity(raw, people, courses):
+    # A course code after the name: "Clinical Pathology (S0110A)".
+    text = tidy(re.sub(r'\([A-Z]\d{4}[A-Z]\)|//', ' ', raw))
+    return [] if re.match(r'^(VR\b|class ?test|mentor|discussion|assesment)', text, re.I) else [(text, [], '', '')]
+
+
+def label_cse(tab, meta):
+    year, prog, div = tab.split()
+    return f"B.Tech {prog} Sem {'IV' if year == 'SY' else 'VI'} Div {div}"
+
+
+def label_mech(tab, meta):
+    if tab == 'MEVIII': return 'B.Tech ME-AE Sem VIII; B.Tech Robotics Sem VIII'
+    return f"B.Tech {'ME-AE' if tab[0] == 'M' else 'Robotics'} Sem {tab[2:]}"
+
+
+AERO = {'AN-II & AV-II': 'B.Tech Aeronautical & Avionics Sem II', 'AS II & IPAS II': 'B.Tech & IP Aerospace Sem II',
+        'DT II & IPDT II': 'B.Tech & IP Defence Technology Sem II', 'AE 4th': 'B.Tech Aeronautical Sem IV',
+        'AS & IPAS -4th': 'B.Tech & IP Aerospace Sem IV', 'IPDT -4th': 'IP Defence Technology Sem IV',
+        'AV-4th': 'B.Tech Avionics Sem IV', 'AE 6th': 'B.Tech Aeronautical Sem VI', 'AS 6th': 'B.Tech Aerospace Sem VI',
+        'DT 6th': 'B.Tech Defence Technology Sem VI', 'AV 6th': 'B.Tech Avionics Sem VI',
+        'AS-8th': 'B.Tech Aerospace Sem VIII', 'AE-8th': 'B.Tech Aeronautical Sem VIII'}
+# Its other rooms are the department's own; the building is not named.
+AERO_CONF = ('Aerospace', False, room_plain, lambda t, m: 'Aero ' + AERO[t],
+             {'tabs': '|'.join(map(re.escape, AERO)), 'cell': cell_aero, 'by': 'line', 'trust': ('DS Lab',), 'split': True, 'hours': True,
+              'also': {'PP Lab': 'PPL', 'SS -I': 'SS', 'CCA II': 'CCA', 'SS Lab': 'SM Lab', 'AD Lab': 'AP Lab', 'AD': 'AS', 'FEM': 'FME'}})
+# Emversity sends each class twice: a full day, and a half-day shift ("revised")
+# that puts Sem II before noon and Sem IV after it. The shifts are the later
+# ones, and the only ones that name a room. CVT Sem IV has a full day only.
+EMVERSITY = {'RT 1ST HALF TT': 'RT Sem II', 'MLS 2nd sem 1st half': 'MLS Sem II', 'CVT REVISED 1ST HALF SEM II': 'CVT Sem II',
+             'AOTT 1st half 2nd sem revised': 'AOTT Sem II', 'MLS 4th sem 2nd half': 'MLS Sem IV',
+             'CVT SEM IV TT': 'CVT Sem IV', 'AOTT 2 ND HALF 4TH SEM REVISED': 'AOTT Sem IV'}
+
+
 # key: (file name pattern, building, room in cell?, room fix, label[, options])
 # Options, for the sheets since 22 Dec 2026: 'tabs' the class tabs by name,
 # 'cell' how one cell reads, 'also' abbreviations the course list spells
 # another way. With them the room is the cell's own, else the room row's.
+# Since 23 Dec: 'by' who teaches when the initials and the course list disagree
+# ('course' the list, 'line' the list if it has that very line, bar 'trust'),
+# 'split' a room per option ("402/403/405"), 'hours' count periods with no room
+# as workload, 'shared' one class label for a minor every division takes,
+# 'wrapped' tabs whose subject runs on into the room row.
 FILES = {
     'firstyear': (r'^FY_Timetable_Even', 'ULC 6', True, room_plain, label_fy),
     'biomedical': (r'^Timetable_BME_Even', 'ULC 1', True, room_plain, label_bme),
@@ -254,9 +325,21 @@ FILES = {
     'sola': (r'^SOLA_Even', 'ULC 1', False, room_sola, label_sola, {'tabs': r'(BA|MA) \w+ Sem \w+', 'cell': cell_sola}),
     'seamedu': (r'^SOT_Even', 'Seamedu', False, room_seamedu, label_seamedu,
                 {'tabs': r'(B\.Tech|BCA|MCA) .* Sem \d', 'cell': cell_seamedu}),
-    'emversity': (r'^CVT SEM', 'Emversity', False, room_plain, lambda t, m: f'Emversity CVT Sem {sem_of(t)}',
-                  {'tabs': r'SEM \w+', 'cell': cell_plain, 'also': {
-                      'Advanced ECHO Practical': 'AECHO-P', 'Applied Anatomy and Physiology, Pharma': 'AAPPCC'}}),
+    'emversity': (r'^Combined TT of 2nd SEM', 'Emversity', False, room_plain, lambda t, m: 'Emversity ' + EMVERSITY[t],
+                  {'tabs': '|'.join(map(re.escape, EMVERSITY)), 'cell': cell_emversity, 'wrapped': r'CVT REVISED.*', 'also': {
+                      'Advanced ECHO Practical': 'AECHO-P', 'Applied Anatomy and Physiology': 'AAPPCC',
+                      'Applied Anatomy and Physiology pharmacology': 'AAPPCC', 'Basics Electrocardiography': 'BECG',
+                      'Basics (LAB) Electrocardiography': 'BECGP', 'Biochemistry and Haematology Lab': 'B&HP',
+                      'Medical Law and Ethics': 'MLEV', 'Biochemistry and Haematology': 'B&H',
+                      'Biochemistry and Hematology': 'BH'}}),
+    'cse': (r'^CSE_AIDS_Even', 'ULC 1', False, lambda r: re.sub(r'^ULC (\d)-\s*', r'ULC \1 ', r), label_cse,
+            {'tabs': r'(SY|TY) (CSE|AIDS|CS) [A-E]', 'cell': cell_cse, 'by': 'course', 'hours': True,
+             'shared': lambda name, cls: re.sub(r'B\.Tech \w+ Sem (\w+) Div \w', lambda m: f"B.Tech {'CSE / AIDS' if m[1] == 'IV' else 'CSE / AIDS / CS'} Sem {m[1]} (MDMC)", cls)
+             if name.startswith('MDMC') else cls}),
+    'mechanical': (r'^Mechanical Robitics', 'ULC 1', True, room_plain, label_mech,
+                   {'tabs': r'(ME|RA)[IV]+', 'cell': cell_mech, 'by': 'course', 'hours': True,
+                    'also': {'FAS': 'FAM', 'EEEM': 'EDEM', 'DM': 'DMI', 'QE': 'QE-OP'}}),
+    **{f'aero-{n}': (rf'^Timetable-{n}\w+ Year EVEN', *AERO_CONF) for n in range(1, 5)},
     # The per-semester copies beside this one hold the same grids.
     'sunstone-csit': (r'^Timetable_Even_Sem_2026-27\.xlsx$', 'Sunstone', False, room_plain, label_csit,
                       {'tabs': r'Sem\d-\w', 'cell': cell_plain}),
@@ -271,7 +354,7 @@ FILES = {
 
 # --- Reading one tab -------------------------------------------------------------
 
-TIME = re.compile(r'^(\d{1,2})[.:](\d{2})\s*(?:to|-)\s*(\d{1,2})[.:](\d{2})')
+TIME = re.compile(r'^(\d{1,2})[.:-](\d{2})\s*(?:to|-)\s*(\d{1,2})[.:](\d{2})', re.I)
 
 
 def minutes(h, m):
@@ -309,6 +392,7 @@ def plain_name(name):
     """A course list's name without its asides: "(with MA PIR Sem II)", "[Hons]"."""
     name = re.sub(r'^Minor \(MDMC\) option:\s*|\s*\[[^\]]*\]|\s*\((with |sheet says|faculty not)[^)]*\)', '', name)
     name = re.sub(r'\(Elective:.*\)', '(Elective)', name)
+    name = re.sub(r'\s*-\s*\d credit$', '', name)
     return re.sub(r'\bLaboratory$', 'Lab', name)
 
 
@@ -339,7 +423,7 @@ def lists_for(rows, spell, also):
     courses, people = {}, {}
     if head is None: return courses, people
     at = lambda *n: next((i for i, v in enumerate(rows[head]) if v.lower().startswith(n)), None)
-    ab, nm, fac, ini = at('abbr', 'abri'), at('course name'), at('faculty name'), at('initials')
+    ab, nm, fac, ini = at('abb', 'abr'), at('course name'), at('faculty name'), at('initials')
     for r in rows[head + 1:]:
         if r[0].startswith('Prepared'): break
         name = plain_name(r[nm])
@@ -381,7 +465,7 @@ def read_tab(ws, conf, notes, tag, spell={}, everyone={}):
                 if v.startswith(k): meta[f] = v[len(k):].strip() or next((x for x in r[j + 1:] if x), '')
     courses, people = lists_for(rows, spell, opts.get('also', {})) if opts else course_list(rows)
     if opts: people = everyone | people
-    cls = label(ws.title, meta)
+    cls = label(tidy(ws.title), meta)
 
     # Time rows: row index -> (start, end), with the room row under it if any.
     times, room_row = {}, {}
@@ -428,24 +512,47 @@ def read_tab(ws, conf, notes, tag, spell={}, everyone={}):
     entries, loose = [], []
     if opts:
         raw = {tidy(c.value): str(c.value) for r in ws.iter_rows() for c in r if c.value is not None}
+        # "Room no. 311" in the label column: the tab's one room.
+        named = next((m[1] for i in room_row.values() if (m := re.match(r'^room no\.?\s*(\d+)$', rows[i][tcol], re.I))), '')
+        wrapped = re.fullmatch(opts.get('wrapped', '$^'), tidy(ws.title))
         for day, start, end, text, room in periods:
-            for subj, who, cell_room, note in opts['cell'](raw[text], people, courses):
-                r = fix_room(tidy(cell_room or room))
+            if wrapped: text, room = f'{text} {room}'.strip(), ''
+            parts = opts['cell'](raw.get(text, text), people, courses)
+            each = [x.strip() for x in room.split('/')] if opts.get('split') else [room]
+            # Three options and one room: one booking, or the room would clash with itself.
+            together = len(parts) > 1 and opts.get('split') and len(each) == 1
+            built = []
+            for n, (subj, who, cell_room, note) in enumerate(parts):
+                here = (each[n] if n < len(each) else '') if len(parts) > 1 and len(each) > 1 else room
+                r = fix_room(tidy(cell_room or here or named))
                 base = re.sub(r'\s*-?\s*\blab\b', '', subj, flags=re.I)
                 name, fac = courses.get(key(subj)) or courses.get(key(base)) or (subj, '')
+                name = name[:1].upper() + name[1:]
                 known = [people[w.upper()] for w in who if w.upper() in people]
-                if known: fac = ' / '.join(dict.fromkeys(known))
+                by = opts.get('by')
+                if by == 'course' or by == 'line' and (key(subj) in courses and subj not in opts['trust'] or not known):
+                    # "Dr. A. B. Cee / Ms. Dee E" and "(DE)": the one whose initials these are.
+                    mine = [f for f in fac.split(' / ') if who and
+                            ''.join(re.findall(r'\b[A-Z]', re.sub(r'^\w+\.\s*', '', f))).startswith(who[0].upper())]
+                    fac = ' / '.join(mine) or fac
+                elif known: fac = ' / '.join(dict.fromkeys(known))
                 # No Initials column (Biotech): the course's own teacher, if the initials are theirs.
                 elif who and ''.join(re.findall(r'[A-Z]', re.sub(r'^\w+\.\s*', '', fac.title() if fac.islower() else fac)))[:1] != who[0][:1]:
                     notes.append(f'{tag} {cls} {day} {clock(start)}: "{text}" initials are not {fac or "anyone"} in the course list')
                 hours = (end - start) / 60
                 lab = bool(re.search(r'\b(lab|practical)\b', name + ' ' + subj, re.I))
                 e = [day, clock(start), int(hours) if hours == int(hours) else round(hours, 2), name, r, fac, lab, note]
+                built.append((e, r, subj))
+            if together and built:
+                e = built[0][0]
+                e[3], e[5] = ' / '.join(x[0][3] for x in built), ' / '.join(x[0][5] for x in built if x[0][5])
+                built = built[:1]
+            for e, r, subj in built:
                 if r and not NO_ROOM.match(r): entries.append(e)
-                else: loose.append((e, f'{tag} {cls} {day} {clock(start)}: "{text}" has no room ({r or "none"}), left out'))
+                else: loose.append((e, f'{tag} {cls} {day} {clock(start)}: "{subj}" has no room ({r or "none"}), left out'))
         # Not one room on the whole tab: the teachers' hours still count.
         if entries: notes.extend(n for _, n in loose)
-        return {'class': cls, 'page': ws.title, 'entries': entries, 'loose': [] if entries else [e for e, _ in loose if e[5]]}
+        return {'class': cls, 'page': ws.title, 'entries': entries, 'loose': [] if entries and not opts.get('hours') else [e for e, _ in loose if e[5]]}
     for day, start, end, text, room in periods:
         # Two rooms for two batches: "006 002", "Recording Studio 002" (a line break, flattened).
         rooms = [x.strip() for x in re.split(r'/|(?<!HMCT)\s+(?=\d{3}\b)', room) if x.strip()] if room else []
@@ -595,9 +702,50 @@ OTHERS = {
 }
 
 
+def read_weeks(ws, label, notes):
+    """NxtWave's sheet: the template's grid once per week of the term, each day
+    headed by its date, no two weeks alike. That is a calendar (see build.php),
+    not a weekly grid. It names no room and only posts ("LECTURER-DSA-1") for
+    teachers, so each section is drawn under its own name and nobody is credited."""
+    rows = [[tidy(c.value) for c in r] for r in ws.iter_rows()]
+    names = course_list(rows)[0]
+    sessions, subjects, dates, cells, on = [], [], {}, {}, {}
+    for i, r in enumerate(rows):
+        if r[0] == 'Course Code': break
+        if r[0] == 'Time / Day':
+            on = {j: datetime.datetime.strptime(m[1], '%d/%m/%Y').date() for j, v in enumerate(r) if (m := re.search(r'(\d\d/\d\d/\d{4})$', v))}
+            on = {j: d.isoformat() for j, d in on.items() if d.weekday() < 5}
+        m = TIME.match(r[0])
+        if not m: continue
+        a, b = minutes(m[1], m[2]), minutes(m[3], m[4])
+        for j, date in on.items():
+            g = re.match(r'^(\w+)( Practice| Test)? \([\w-]+\)$', r[j])
+            if not g:
+                if r[j] and not SKIP.search(r[j]): notes.append(f'nxtwave {label} {date}: "{r[j]}" not read')
+                continue
+            what = [names[key(g[1])][0] + (f' ({g[2].strip()})' if g[2] else ''), '']
+            at = [clock(a), 1, b - a]
+            if at not in sessions: sessions.append(at)
+            if what not in subjects: subjects.append(what)
+            dates.setdefault(date, {})[sessions.index(at)] = subjects.index(what)
+    div = ws.title.split()[-1]
+    return {'class': f'NxtWave B.Tech CSE (DS) {label} {div}', 'page': ws.title, 'rooms': [f'{label} {div} (no room given)'],
+            'sessions': sessions, 'subjects': subjects, 'cells': cells,
+            'dates': {d: [k.get(n, -1) for n in range(len(sessions))] for d, k in sorted(dates.items())}}
+
+
+OTHERS.update({f'nxtwave-{n}': (rf'^BTech_Sem{n}_Timetable', 'NxtWave', lambda wb, notes, n=n:
+                                [read_weeks(ws, f'Sem {roman(n)}', notes) for ws in wb if ws.title.startswith('BTech ')]) for n in (2, 4)})
+
+
 def main(src, out):
     os.makedirs(out, exist_ok=True)
     notes, extra = [], {}
+    # Full names for the ones the sheets shorten or misspell, {"typed": "kept"}.
+    # Faculty names, so kept with the data.
+    fixes = os.path.join(out, '..', 'name-fixes.json')
+    fixes = json.load(open(fixes, encoding='utf-8')) if os.path.exists(fixes) else {}
+    fix = lambda fac: ' / '.join(fixes.get(f, f) for f in fac.split(' / '))
     for root, _, files in os.walk(src):
         for f in sorted(files):
             conf = next(((k, *v[1:]) for k, v in FILES.items() if re.search(v[0], f)), None)
@@ -607,9 +755,9 @@ def main(src, out):
             if other:
                 classes, conf = other[2](wb, notes), other
             elif len(conf) > 5:
-                tabs = [ws for ws in wb.worksheets if re.fullmatch(conf[5]['tabs'], ws.title)]
+                tabs = [ws for ws in wb.worksheets if re.fullmatch(conf[5]['tabs'], tidy(ws.title))]
                 books = [[[tidy(c.value) for c in r] for r in ws.iter_rows()] for ws in tabs]
-                spell = one_spelling(books)
+                spell = {} if 'by' in conf[5] else one_spelling(books)  # those sheets reuse one address for several people
                 # Initials a tab uses but does not list, if the other tabs agree on them.
                 ways = {}
                 for rows in books:
@@ -620,22 +768,33 @@ def main(src, out):
                 classes = [c for ws in wb.worksheets if ws.title not in ('Example', 'How to fill')
                            for c in [read_tab(ws, conf, notes, conf[0])] if c and c['entries']]
             if conf[0] == 'sola': once_only(classes, notes)
+            calendars = [c for c in classes if 'dates' in c]
+            classes = [c for c in classes if 'dates' not in c]
+            opts = conf[5] if len(conf) > 5 else {}
+            for c in classes:
+                for e in c['entries'] + c.get('loose', []): e[5] = fix(e[5])
+            # A tab two classes share.
+            classes = [{**c, 'class': one_of, 'loose': c.get('loose', []) if n == 0 else []}
+                       for c in classes for n, one_of in enumerate(c['class'].split('; '))]
             for c in classes:
                 for day, start, hours, name, _, fac, lab, _ in c.pop('loose', []):
                     a = minutes(*start.split('.'))
                     slot = f"{start} to {clock(a + (60 if hours == int(hours) else round(hours * 60)))}"
-                    extra.setdefault((fac, name, c['class']), []).append([day, slot, max(1, int(hours)) if hours == int(hours) else 1, lab])
+                    slots = extra.setdefault((fac, name, opts['shared'](name, c['class']) if 'shared' in opts else c['class']), [])
+                    s = [day, slot, max(1, int(hours)) if hours == int(hours) else 1, lab]
+                    if s not in slots: slots.append(s)
             roomless = [c['class'] for c in classes if not c['entries']]
             classes = [c for c in classes if c['entries']]
             if roomless: print(f'{conf[0]}: no room for any period, workload only: {", ".join(roomless)}')
-            if not classes: continue
+            if not classes and not calendars: continue
             doc = {'source': f, 'building': conf[1],
                    'note': 'Read by script (tools/timetable/convert-template.py) from the school\'s F-017 workbook. '
                            'Each entry: [day, start, hours, subject, room, faculty, lab, note].',
-                   'faculty': {}, 'subjects': {}, 'classes': classes}
+                   'faculty': {}, 'subjects': {}, 'classes': classes} | ({'calendars': calendars} if calendars else {})
             with open(os.path.join(out, conf[0] + '.json'), 'w', encoding='utf-8') as fh:
                 json.dump(doc, fh, ensure_ascii=False, indent=1)
-            print(f'{conf[0]}: {len(classes)} classes, {sum(len(c["entries"]) for c in classes)} periods  <- {f}')
+            if calendars: print(f'{conf[0]}: {len(calendars)} calendars, {sum(len(c["dates"]) for c in calendars)} class days  <- {f}')
+            else: print(f'{conf[0]}: {len(classes)} classes, {sum(len(c["entries"]) for c in classes)} periods  <- {f}')
     with open(os.path.join(out, 'workload-extra.json'), 'w', encoding='utf-8') as fh:
         json.dump({'note': 'Classes whose sheet names no room for any period, by convert-template.py: teachers\' hours only.',
                    'extra': [{'names': f.split(' / '), 'what': n, 'class': c, 'slots': s} for (f, n, c), s in extra.items()]},

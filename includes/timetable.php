@@ -48,6 +48,14 @@ function timetable_read(?string $term = null): array {
     $raw = @file_get_contents($file);
     $t = $raw === false ? [] : (store_decode($raw) ?? []);
     if (!$t) return [];
+    // Names timetable_write() kept once, back in place of their numbers.
+    $names = $t['names'] ?? [];
+    unset($t['names']);
+    $name = function (array $e) use ($names): array {
+        foreach (TIMETABLE_NAMED as $k) if (is_int($e[$k] ?? null)) $e[$k] = $names[$e[$k]] ?? '';
+        return $e;
+    };
+    foreach ($t['extra'] ?? [] as $i => $e) $t['extra'][$i] = $name($e);
     // Every entry has a 'src' and the timetable a 'docs', filled from the
     // sources file only where the source panel is on (TIMETABLE_SOURCES).
     $src = [];
@@ -63,6 +71,7 @@ function timetable_read(?string $term = null): array {
     foreach ($t['rooms'] as $room => $entries) {
         foreach ($entries as $i => $e) {
             // What timetable_write() leaves out to keep the file small.
+            $e = $name($e) + ['span' => 1];
             $e += ['classes' => [$e['class']], 'lab' => false, 'blocked' => ''];
             $t['rooms'][$room][$i] = ['src' => $src[$room][$i] ?? $e['src'] ?? []] + $e;
         }
@@ -512,6 +521,10 @@ function timetable_day(array $t, DateTimeImmutable $date): string {
     return in_array($day, $t['days'], true) ? $day : '';
 }
 
+// The fields whose text repeats all over the file (a course's name in every
+// one of its hours): written once in 'names', the bookings hold its number.
+const TIMETABLE_NAMED = ['time', 'code', 'class', 'faculty', 'person'];
+
 // One booking per line, so two builds can still be diffed line by line, at
 // half the size of pretty printing: a large file here is one the host may
 // delete (see TIMETABLE_SOURCES_FILE).
@@ -519,18 +532,26 @@ function timetable_write(array $t, string $path = TIMETABLE_FILE): bool {
     $flags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE;
     $head = $t;
     unset($head['rooms']);
+    $names = [];
+    $number = function (array $e) use (&$names): array {
+        foreach (TIMETABLE_NAMED as $k) if (is_string($e[$k] ?? null) && $e[$k] !== '') $e[$k] = $names[$e[$k]] ??= count($names);
+        return $e;
+    };
+    foreach ($head['extra'] ?? [] as $i => $e) $head['extra'][$i] = $number($e);
     $rooms = [];
     foreach ($t['rooms'] ?? [] as $room => $entries) {
-        $lines = array_map(function ($e) use ($flags) {
+        $lines = array_map(function ($e) use ($flags, $number) {
             // The usual values go without saying; timetable_read() puts them back.
             if (($e['classes'] ?? null) === [$e['class'] ?? null]) unset($e['classes']);
             if (($e['lab'] ?? null) === false) unset($e['lab']);
             if (($e['blocked'] ?? null) === '') unset($e['blocked']);
-            return json_encode($e, $flags);
+            if (($e['span'] ?? null) === 1) unset($e['span']);
+            return json_encode($number($e), $flags);
         }, $entries);
         if (in_array(false, $lines, true)) return false;
         $rooms[] = json_encode((string) $room, $flags) . ": [\n" . implode(",\n", $lines) . "\n]";
     }
+    if ($names) $head['names'] = array_map('strval', array_keys($names));
     $top = json_encode($head ?: new stdClass(), $flags);
     if ($top === false) return false;
     $json = substr($top, 0, -1) . ($head ? ',' : '') . "\n\"rooms\": {\n" . implode(",\n", $rooms) . "\n}}";
@@ -787,8 +808,8 @@ function timetable_schools(array $e): array {
     foreach (explode(';', $e['class']) as $c) {
         $c = trim($c);
         $s = match (true) {
-            // A knowledge partner's class (upGrad, Sunstone, Seamedu) belongs to no school.
-            (bool) preg_match('/^(upGrad|PixelPop|Novel|Sunstone|Seamedu|Emversity)\b/i', $c) => '',
+            // A knowledge partner's class (upGrad, Sunstone, Aero) belongs to no school.
+            (bool) preg_match('/^(upGrad|PixelPop|Novel|Sunstone|Seamedu|Emversity|Aero|NxtWave)\b/i', $c) => '',
             // Film & Media's BBA, BA and B.Sc, before Management, Liberal Arts and Science.
             (bool) preg_match('/\b(Media|Journalism|Filmmaking|Sound Engineering|Visual Effects|Game (Development|Art))\b/i', $c) => 'film',
             (bool) preg_match('/^[BM]\.\s?Tech\b/i', $c) => 'eng',
