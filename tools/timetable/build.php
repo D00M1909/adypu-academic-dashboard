@@ -43,7 +43,7 @@ $term = '';
 foreach ($args as $i => $a) if (preg_match('/^--term=(\d{4}-\d{2}-(?:odd|even))$/', $a, $m)) { $term = $m[1]; unset($args[$i]); }
 $termDir = $term === '' ? $data : "$data/" . preg_replace('/^(\d{4}-\d{2})-(odd|even)$/', '$2-$1', $term);
 if ($term !== '' && !$args) {
-    $args = array_filter(glob("$termDir/*.json") ?: [], fn($f) => basename($f) !== 'workload-extra.json');
+    $args = array_filter(glob("$termDir/*.json") ?: [], fn($f) => !str_starts_with(basename($f), 'workload-'));
     if (!$args) { fwrite(STDERR, "No transcriptions in $termDir\n"); exit(1); }
 }
 $sources = array_values($args) ?: [
@@ -708,7 +708,10 @@ foreach ($rooms as $room => $list) {
 }
 
 // A roomless class can keep hours no room does; the page only knows slots listed here.
-$extra = json_decode((string) @file_get_contents("$termDir/workload-extra.json"), true)['extra'] ?? [];
+// workload-extra.json, plus workload-hand.json: the ones typed in by hand for a
+// semester whose workload-extra.json convert-template.py rewrites every run.
+$extra = [];
+foreach (glob("$termDir/workload-*.json") ?: [] as $f) $extra = array_merge($extra, json_decode((string) file_get_contents($f), true)['extra'] ?? []);
 foreach ($extra as $x) foreach ($x['slots'] as $s) if ($at = slot_of($s[1])) $slots[$at[0]] ??= [$at[1], $at[2]];
 
 uasort($slots, fn($x, $y) => $x <=> $y);

@@ -37,7 +37,7 @@ DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']
 SKIP = re.compile(r'lunch|break|placement|library|mini project|activity|club|track|contest|'
                   r'masterclass|doubt|events|project ii and internship|^sports?$', re.I)
 # Rooms that are not a room.
-NO_ROOM = re.compile(r'^(online.*|tba|field|activity hour|studio session|respective classes|lab|\(?ulc-?\s*\d\)?|ulc\s*\d)$', re.I)
+NO_ROOM = re.compile(r'^(online.*|tb[ad]|field|activity hour|studio session|respective classes|lab|\(?ulc-?\s*\d\)?|ulc\s*\d)$', re.I)
 NOT_A_TEACHER = re.compile(r'^(visiting|new faculty|nf|tba|)$', re.I)
 NOBODY = re.compile(r'^((new )?visiting( faculty)?|spcr( team)?|mr\. ip|new faculty\s*\d*|nf\s*\d*|tba|tbh.*|to be allotted|na|)$', re.I)
 
@@ -301,6 +301,7 @@ EMVERSITY = {'RT 1ST HALF TT': 'RT Sem II', 'MLS 2nd sem 1st half': 'MLS Sem II'
              'CVT SEM IV TT': 'CVT Sem IV', 'AOTT 2 ND HALF 4TH SEM REVISED': 'AOTT Sem IV'}
 
 
+FLYGLAM = {'tabs': 'Timetable', 'cell': cell_plain, 'hours': True}
 # key: (file name pattern, building, room in cell?, room fix, label[, options])
 # Options, for the sheets since 22 Dec 2026: 'tabs' the class tabs by name,
 # 'cell' how one cell reads, 'also' abbreviations the course list spells
@@ -320,6 +321,10 @@ FILES = {
     'film': (r'^School of Film and Media', 'School of Film & Media', False, room_film, label_film),
     'pixelpop': (r'^Pixel Pop', 'ULC 1', True, room_plain, label_pixel),
     'upgrad': (r'^timetable-SEM II-upGrad SOT-grid\.xlsx$', 'upGrad', False, room_plain, label_upgrad),
+    # BBA Sem IV's rooms are still "TBD"; MBA Sem IV and BBA Sem VI are on internship until 3.30.
+    'flyglam-bba4': (r'^Flyglam BBA_Aviation_Sem4', 'ULC 1', False, room_plain, lambda t, m: 'Flyglam BBA Aviation Sem IV', FLYGLAM),
+    'flyglam-mba4': (r'^Flyglam Sem4_MBA', 'ULC 1', False, room_plain, lambda t, m: 'Flyglam MBA Aviation Sem IV', FLYGLAM),
+    'flyglam-bba6': (r'^Flyglam Sem6_BBA', 'ULC 1', False, room_plain, lambda t, m: 'Flyglam BBA Aviation Sem VI', FLYGLAM),
     'biotech': (r'Biotechnology_Timetable_2027', 'ULC 1', True, room_biotech, lambda t, m: BIOTECH[t],
                 {'tabs': '|'.join(BIOTECH), 'cell': cell_biotech}),
     'sola': (r'^SOLA_Even', 'ULC 1', False, room_sola, label_sola, {'tabs': r'(BA|MA) \w+ Sem \w+', 'cell': cell_sola}),
