@@ -332,7 +332,7 @@ FLYGLAM = {'tabs': 'Timetable', 'cell': cell_plain, 'hours': True}
 FILES = {
     'firstyear': (r'^FY_Timetable_Even', 'ULC 6', True, room_plain, label_fy),
     'biomedical': (r'^updated-TT_BME_Even', 'ULC 1', True, room_plain, label_bme),
-    'management': (r'^SOM_Timetables_Even', 'ULC 1', False, room_som, label_som),
+    'management': (r'^SOM_Timetables_Even.*\(1\) \(1\)\.xlsx$', 'ULC 1', False, room_som, label_som),
     'hospitality-bsc2': (r'^Time Table SemBSC-II', 'ULC 3', False, room_hosp, label_hosp),
     'hospitality-bsc6': (r'^Time Table Sem-VI', 'ULC 3', False, room_hosp, label_hosp),
     'hospitality-msc2': (r'^Time Table Sem-MSC-II', 'ULC 3', False, room_hosp, label_hosp),
@@ -349,7 +349,7 @@ FILES = {
     'seamedu': (r'^SOT_Even', 'Seamedu', False, room_seamedu, label_seamedu,
                 {'tabs': r'(B\.Tech|BCA|MCA) .* Sem \d', 'cell': cell_seamedu}),
     'emversity': (r'^Combined TT of 2nd SEM', 'Emversity', False, room_plain, lambda t, m: 'Emversity ' + EMVERSITY[t],
-                  {'tabs': '|'.join(map(re.escape, EMVERSITY)), 'cell': cell_emversity, 'wrapped': r'CVT REVISED.*', 'also': {
+                  {'tabs': '|'.join(map(re.escape, EMVERSITY)), 'cell': cell_emversity, 'wrapped': r'CVT REVISED.*', 'also': {'Disaster Management & EVS': 'Disaster Management and Environmental Studies', 
                       'Advanced ECHO Practical': 'AECHO-P', 'Applied Anatomy and Physiology': 'AAPPCC',
                       'Applied Anatomy and Physiology pharmacology': 'AAPPCC', 'Basics Electrocardiography': 'BECG',
                       'Basics (LAB) Electrocardiography': 'BECGP', 'Biochemistry and Haematology Lab': 'B&HP',
@@ -411,6 +411,10 @@ def course_list(rows):
             if k: courses[key(k)] = (name, who)
         i = get(ini).strip('() ')
         if i and not i.isdigit() and who: people[i.upper()] = who
+        # "A B, C D" or "A B / C D" with "AB/CD": each their own initials.
+        several = [w.strip() for w in re.split(r',|/', who)]
+        if len(several) > 1 and len(several) == len(i.split('/')):
+            people.update({x.strip().upper(): w for x, w in zip(i.split('/'), several)})
     return courses, people
 
 
@@ -469,7 +473,8 @@ def lists_for(rows, spell, also):
 
 def key(s):
     s = s.lower().replace('&', 'and')
-    s = re.sub(r'\s+(i|1)$', '', s.strip())
+    # "Mathematics 2 Lab" is "Mathematics II Lab", "Algorithms Lab" "Algorithms I Lab".
+    s = re.sub(r'\s+(i|1)(?=\s+lab$|$)', '', re.sub(r'\b2(?=\s+lab$)', 'ii', s.strip()))
     return re.sub(r'[^a-z0-9]+', '', s)
 
 
