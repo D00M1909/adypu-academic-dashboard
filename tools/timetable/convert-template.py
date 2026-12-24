@@ -886,7 +886,10 @@ def read_veloces(wb, notes):
 # The School of Design's sheets: a semester calendar per class, one subject a day.
 DESIGN = [(r'^2026-2027_Even Sem Timetable_UX', 'UI/UX Design'), (r'^[BM]\.Des Transportation Design_Even', 'Transportation Design'),
           (r'^FD Even Sem', 'Fashion Design'), (r'^PD Timetable Even', 'Product Design'), (r'^VCD_ALL', 'Visual Communication Design'),
-          (r'^PGDM_Even', 'PGDM')]
+          (r'^PGDM_Even', 'PGDM'), (r'^ID 2nd Sem', 'Interior Design 2'), (r'^ID 4th S', 'Interior Design 4')]
+# Interior Design keeps one sheet a semester. Its Sem IV names no room, so its own
+# classes go to its studio; Sem II writes rooms 002 and 003 as "2" and "3".
+OWN_STUDIO = {'Interior Design': 'Interior Design Studio'}
 # Days the class is not in a room: holidays, events, exams, visits, internships.
 AWAY = re.compile(r'commencement|convocation|covocation|republic|jayanti|fitr|^holi$|gudi padwa|end term|summer|sumbit|intern|'
                   r'^iv$|review|fashion week|^lfw$|showcase|nocc', re.I)
@@ -899,6 +902,7 @@ def design_rooms(text):
     """"108203" is 108 and 203; "OO5" is 005; VCD's own classroom is 301."""
     text = re.sub(r'\.0$', '', text).replace('O', '0').replace('o', '0') if re.match(r'^[Oo]{2}\d$', text) else re.sub(r'\.0$', '', text)
     text = {'VC Classroom': '301', '107': '107 (Cintiq Lab)'}.get(text, text)
+    if re.fullmatch(r'\d(, ?\d+)*', text): return tuple(n.zfill(3) for n in re.findall(r'\d+', text))
     if re.fullmatch(r'[\d, ]+', text): return tuple(re.findall(r'\d{3}', text))
     return (text,) if text else ()
 
@@ -908,6 +912,7 @@ def read_design(ws, prog, names, notes):
     subject on any day: the week's own are taken when it has one subject, else
     each subject's from the course list and its other weeks. A calendar keeps one
     set of rooms, so a class that moves comes out as one calendar per room."""
+    prog = re.sub(r' \d$', '', prog)
     G = lambda r, c: tidy(ws.cell(r, c).value)
     under = {}
     for m in ws.merged_cells.ranges:
@@ -936,7 +941,7 @@ def read_design(ws, prog, names, notes):
                             .replace('emerging technologynology', 'emerging technology').replace('intro to', 'introduction to').replace('technologies', 'technology').replace('rights', 'right'))
 
     def course(text):
-        text = re.sub(r'^[A-Z]{1,2}\d{3,4}[A-Z]?\s+|\s*\(common for all\)', '', text)
+        text = re.sub(r'^[A-Z]{1,2}\d{3,4}[A-Z]?\s+|\s*\(common for all\)|,\s*\([A-Z]{2}\)$', '', text)
         hit = next((c for c in courses if c[1] and c[1] == text), None)
         if not hit and re.match(r'^(IDS-\d|Minor Subject)', text): hit = next((c for c in courses if re.match(r'^(IDS|Minor Subject)', c[0])), None)
         if not hit:
@@ -971,7 +976,7 @@ def read_design(ws, prog, names, notes):
             seen = {course(t)[0] for (d, m), t in cells.items() if m == n and not t.startswith('Intellectual')}
             if len(seen) != 1: continue
             if design_rooms(rooms[n]): usual.setdefault(*seen, []).append(design_rooms(rooms[n]))
-            if who and not n: by.setdefault(*seen, []).append(who)
+            if who and not n and seen == {course(t)[0] for t in cells.values()}: by.setdefault(*seen, []).append(who)
     usual = {k: max(v, key=v.count) for k, v in usual.items()}
     by = {k: max(v, key=v.count) for k, v in by.items()}
 
@@ -984,9 +989,19 @@ def read_design(ws, prog, names, notes):
         for (d, n), text in cells.items():
             name, lead = course(text)
             alone = mor == {name}
-            fac = who if alone and who else by.get(name) or lead or (who if name in mor else '')
+            only = {course(t)[0] for t in cells.values() if not t.startswith('Intellectual')} == {name}
+            # Shared week, nothing else to go by: whoever is not there for its other subjects.
+            others = ' / '.join(by.get(m, '') for m in mor - {name}).split(' / ')
+            left = ' / '.join(w for w in who.split(' / ') if w not in others) or who
+            fac = who if only and who else by.get(name) or lead or (left if name in mor else '')
             here = design_rooms(rooms[n]) if rooms[n] and n else design_rooms(rooms[0])
-            if name != 'Intellectual Property Rights' and (not alone or not here): here = usual.get(name) or (() if TOGETHER.match(name) else here)
+            if prog in OWN_STUDIO:
+                # Its room column follows the class, week by week: two rooms are the week's two subjects in order.
+                order = list(dict.fromkeys(course(cells[k])[0] for k in sorted(cells)))
+                two = design_rooms(rooms[0])
+                if len(two) > 1 and len(two) == len(order): here = (two[order.index(name)],)
+                here = here or (() if TOGETHER.match(name) else (OWN_STUDIO[prog],))
+            elif name != 'Intellectual Property Rights' and (not alone or not here): here = usual.get(name) or (() if TOGETHER.match(name) else here)
             if not here: lost[name] = lost.get(name, 0) + 1; continue
             c = cals.setdefault(here, {'class': label, 'page': ws.title, 'rooms': list(here), 'sessions': [['9.30', 3], ['1.00', 3]],
                                        'subjects': [], 'dates': {}, 'cells': {}})
