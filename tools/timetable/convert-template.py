@@ -331,7 +331,7 @@ FLYGLAM = {'tabs': 'Timetable', 'cell': cell_plain, 'hours': True}
 # 'wrapped' tabs whose subject runs on into the room row.
 FILES = {
     'firstyear': (r'^FY_Timetable_Even', 'ULC 6', True, room_plain, label_fy),
-    'biomedical': (r'^Timetable_BME_Even', 'ULC 1', True, room_plain, label_bme),
+    'biomedical': (r'^updated-TT_BME_Even', 'ULC 1', True, room_plain, label_bme),
     'management': (r'^SOM_Timetables_Even', 'ULC 1', False, room_som, label_som),
     'hospitality-bsc2': (r'^Time Table SemBSC-II', 'ULC 3', False, room_hosp, label_hosp),
     'hospitality-bsc6': (r'^Time Table Sem-VI', 'ULC 3', False, room_hosp, label_hosp),
