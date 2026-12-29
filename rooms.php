@@ -101,6 +101,7 @@ $all = !$person && !$facultyAll && ($_GET['all'] ?? '') === '1';
 // The All faculty list draws no room, so it keeps them all: a school with no
 // rooms yet would otherwise read as "No timetable yet".
 if ($t && $school !== '' && !$person && !$facultyAll) $t = timetable_for_school($t, $school);
+$personCalendars = $person ? $t['calendars'] : [];
 if ($t) $t = timetable_for_week($t, $monday);
 $teaching = $person ? timetable_teaching($t, $person) : [];
 $buildings = $t['buildings'] ?? [];
@@ -725,6 +726,10 @@ if ($termFallback) echo semester_term_only_note('The room timetable');
 
 <?php if (!$days): ?>
     <p class="tt-none">No classes on <?= $e($date->format('l')) ?>s. The timetable runs <?= $e($t['days'][0]) ?> to <?= $e(end($t['days'])) ?>.</p>
+<?php elseif ($person && !$teaching && ($other = timetable_other_class($personCalendars, $person, $monday))): ?>
+    <p class="tt-none">No classes scheduled for <?= $e($person['name']) ?> this week.
+      <a href="<?= $e($link(['sem' => $term['id'], 'date' => $other->format('Y-m-d')])) ?>"><?= $other > $monday ? 'Next' : 'Last' ?> class on <?= $e($other->format('D j M Y')) ?></a>
+    </p>
 <?php elseif ($person && !$teaching): ?>
     <p class="tt-none">Timetable not available yet.</p>
 <?php elseif ($person && !$classesShown): ?>

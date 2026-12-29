@@ -485,6 +485,34 @@ function timetable_room_label(string $room): string {
     return preg_replace('/\s*\((ULC \d+|School of [A-Za-z ]+|Dental Building)\)$/', '', $room);
 }
 
+// For an empty workload week, prefer the next class, or the last one if
+// teaching has finished. Match team teachers just as timetable_teaching does.
+function timetable_other_class(array $calendars, array $person, DateTimeImmutable $monday): ?DateTimeImmutable {
+    $before = $after = null;
+    $start = $monday->format('Y-m-d');
+    $end = $monday->modify('+7 days')->format('Y-m-d');
+    foreach ($calendars as $c) {
+        if (!empty($c['blocked'])) continue;
+        $mine = [];
+        foreach ($c['subjects'] as $i => [, $faculty]) {
+            foreach (preg_split('#\s*/\s*#', $faculty) as $name) {
+                if (in_array(timetable_person($name), $person['as'], true)) $mine[$i] = true;
+            }
+        }
+        if (!$mine) continue;
+        foreach ($c['dates'] as $date => $periods) {
+            foreach ($periods as $k => $subject) {
+                if (!isset($mine[$subject], $c['sessions'][$k])) continue;
+                if ($date >= $end && ($after === null || $date < $after)) $after = $date;
+                if ($date < $start && ($before === null || $date > $before)) $before = $date;
+                break;
+            }
+        }
+    }
+    $date = $after ?? $before;
+    return $date ? new DateTimeImmutable($date, $monday->getTimezone()) : null;
+}
+
 // The timetable as it stands in the week starting $monday: each calendar's
 // sessions on that week's dates become ordinary bookings in its rooms, and the
 // calendars are gone, so everything after this reads one plain week. A
